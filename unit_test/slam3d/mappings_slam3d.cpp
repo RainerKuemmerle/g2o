@@ -24,8 +24,11 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cmath>
+
 #include "g2o/types/slam3d/edge_se3.h"
 #include "g2o/types/slam3d/isometry3d_mappings.h"
+#include "g2o/types/slam3d/se3quat.h"
 #include "gtest/gtest.h"
 
 using namespace std;
@@ -94,4 +97,43 @@ TEST(MappingsSlam3D, QT) {
   EXPECT_NEAR(0., (i1.linear() - i2.linear()).array().abs().maxCoeff(), 1e-6);
   EXPECT_NEAR(
       0., (i1.translation() - i2.translation()).array().abs().maxCoeff(), 1e-6);
+}
+
+TEST(MappingsSlam3D, SE3QuaternionHalfTurnLog) {
+  const double pi = std::acos(-1.);
+  const g2o::SE3Quat pose(g2o::Quaternion(0., 0., 0., 1.),
+                          g2o::Vector3(1., 0., 2.));
+  g2o::Vector6 expected;
+  expected << 0., 0., pi, 0., -pi / 2., 2.;
+
+  const g2o::Vector6 tangent = pose.log();
+
+  EXPECT_TRUE(tangent.allFinite());
+  EXPECT_NEAR(0., (tangent - expected).norm(), 1e-12);
+}
+
+TEST(MappingsSlam3D, SE3QuaternionLogRoundTrip) {
+  const double pi = std::acos(-1.);
+  const g2o::Vector3 axis = g2o::Vector3(1., -2., 3.).normalized();
+  const g2o::Vector3 translation(.4, -.7, 1.2);
+  for (double angle : {0., 1e-8, -.5, .5, pi - 1e-4, pi, pi + 1e-4}) {
+    SCOPED_TRACE(angle);
+    for (double sign : {1., -1.}) {
+      SCOPED_TRACE(sign);
+      g2o::Quaternion rotation(Eigen::AngleAxisd(angle, axis));
+      rotation.coeffs() *= sign;
+      g2o::SE3Quat pose;
+      pose.setRotation(rotation);
+      pose.setTranslation(translation);
+
+      const g2o::Vector6 tangent = pose.log();
+
+      EXPECT_TRUE(tangent.allFinite());
+      EXPECT_NEAR(0.,
+                  (g2o::SE3Quat::exp(tangent).to_homogeneous_matrix() -
+                   pose.to_homogeneous_matrix())
+                      .norm(),
+                  1e-12);
+    }
+  }
 }

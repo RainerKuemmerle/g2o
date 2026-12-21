@@ -164,23 +164,18 @@ class G2O_TYPES_SLAM3D_API SE3Quat {
 
   Vector6 log() const {
     Vector6 res;
-    Matrix3 _R = _r.toRotationMatrix();
-    double d = cst(0.5) * (_R(0, 0) + _R(1, 1) + _R(2, 2) - 1);
-    Vector3 omega;
+    const Eigen::AngleAxisd axis_angle(_r);
+    const double theta = axis_angle.angle();
+    const Vector3 omega = theta * axis_angle.axis();
     Vector3 upsilon;
 
-    Vector3 dR = deltaR(_R);
+    const Matrix3 Omega = skew(omega);
     Matrix3 V_inv;
 
-    if (std::abs(d) > cst(0.99999)) {
-      omega = 0.5 * dR;
-      Matrix3 Omega = skew(omega);
+    if (theta < cst(0.00001)) {
       V_inv = Matrix3::Identity() - cst(0.5) * Omega +
               (cst(1.) / cst(12.)) * (Omega * Omega);
     } else {
-      double theta = std::acos(d);
-      omega = theta / (2 * std::sqrt(1 - d * d)) * dR;
-      Matrix3 Omega = skew(omega);
       V_inv = (Matrix3::Identity() - cst(0.5) * Omega +
                (1 - theta / (2 * std::tan(theta / 2))) / (theta * theta) *
                    (Omega * Omega));
