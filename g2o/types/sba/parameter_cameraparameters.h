@@ -38,7 +38,7 @@ namespace g2o {
 
 struct StereoCameraParameters {
   double focal_length = 1.;
-  Vector2 principle_point;
+  Vector2 principle_point = Vector2::Zero();
   double baseline = 0.5;
 };
 
