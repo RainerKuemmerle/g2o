@@ -288,12 +288,12 @@ bool OptimizableGraph::setEdgeVertex(
     auto ee = std::static_pointer_cast<OptimizableGraph::Edge>(e);
 #endif
     if (!ee->resolveParameters(*this)) {
-      G2O_ERROR("{}: FATAL, cannot resolve parameters for edge {}",
+      G2O_ERROR("FATAL, cannot resolve parameters for edge {}",
                 static_cast<void*>(e.get()));
       return false;
     }
     if (!ee->resolveCaches()) {
-      G2O_ERROR("{}: FATAL, cannot resolve caches for edge {}",
+      G2O_ERROR("FATAL, cannot resolve caches for edge {}",
                 static_cast<void*>(e.get()));
       return false;
     }
