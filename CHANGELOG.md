@@ -43,6 +43,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Dogleg ignored the landmarks in the linear model if using the Schur complement.
 - Marginals included the damping factor of Levenberg if using the Schur complement. Requesting the marginals of a fixed or marginalized vertex accessed invalid memory, it returns `false` now.
 - The weight of the DCS kernel was negative for outliers. Its cost now includes the term for the switch variable.
+- Saving a `.g2o` file only stored six digits.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.

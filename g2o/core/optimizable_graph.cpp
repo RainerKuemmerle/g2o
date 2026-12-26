@@ -31,6 +31,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -81,6 +82,7 @@ void saveUserData(AbstractGraph::AbstractGraphElement& graph_element,
     const std::string tag = factory.tag(d.get());
     if (tag.empty()) continue;
     std::stringstream buffer;
+    buffer.precision(std::numeric_limits<double>::max_digits10);
     d->write(buffer);
     graph_element.data.emplace_back(tag, buffer.str());
   }
