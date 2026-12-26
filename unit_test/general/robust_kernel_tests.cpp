@@ -144,8 +144,17 @@ TYPED_TEST_P(RobustKernelTests, SecondDerivative) {
   }
 }
 
+// A negative weight results in an indefinite Hessian
+TYPED_TEST_P(RobustKernelTests, WeightIsNotNegative) {
+  for (const double e : {0., 0.5, 1., 1.5, 3., 10., 1000.}) {
+    g2o::Vector3 val = g2o::Vector3::Zero();
+    this->kernel_.robustify(e, val);
+    EXPECT_GE(val(1), 0.) << "squared error " << e;
+  }
+}
+
 // clang-format off
-REGISTER_TYPED_TEST_SUITE_P(RobustKernelTests, Values, Derivative, SecondDerivative);
+REGISTER_TYPED_TEST_SUITE_P(RobustKernelTests, Values, Derivative, SecondDerivative, WeightIsNotNegative);
 using RobustKernelTypes = ::testing::Types<
   g2o::RobustKernelHuber,
   g2o::RobustKernelPseudoHuber,
