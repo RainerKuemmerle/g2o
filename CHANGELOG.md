@@ -21,6 +21,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 - JSON and binary files contain the version of the format. Files without a version can still be loaded.
 - CMake option `G2O_SANITIZE` to build with sanitizers, e.g., `-DG2O_SANITIZE=address,undefined`.
+- Vertices and edges can store values in addition to the estimate or the measurement, see `additionalValues()`.
 
 ### Changed
 
@@ -30,6 +31,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 - Marginals could be wrong for systems having more than 65536 rows.
 - Copying a `SparseBlockMatrix` freed its memory twice.
+- The parameters of the camera were lost when saving or loading `VertexCam`, `VertexSim3Expmap`, `EdgeSE3ProjectXYZ`, `EdgeStereoSE3ProjectXYZ` and their variants for optimizing only the pose.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.

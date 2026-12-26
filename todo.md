@@ -17,7 +17,7 @@
 [ ] Add typing for parameters to template?
 [ ] Add fixed size types for pure python problems
 [ ] Re-work python wrapping for parameters, templated base param
-[ ] Test load/save for VertexCam (camera and baseline seem missing from traits)
+[x] Test load/save for VertexCam (camera and baseline seem missing from traits)
 [ ] use cmakedefine01 for compile flags in config
 [ ] add test for setData / getData on the graph
 [ ] Use FakeDependency in Traits

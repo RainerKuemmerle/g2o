@@ -76,4 +76,21 @@ bool EdgeSE3ProjectXYZOnlyPose::isDepthPositive() {
   return (v1->estimate().map(Xw))(2) > 0;
 }
 
+std::vector<double> EdgeSE3ProjectXYZOnlyPose::additionalValues() const {
+  return {Xw[0], Xw[1], Xw[2], fx, fy, cx, cy};
+}
+
+bool EdgeSE3ProjectXYZOnlyPose::setAdditionalValues(
+    const std::vector<double>& values) {
+  if (values.size() != 7) return false;
+  Xw[0] = values[0];
+  Xw[1] = values[1];
+  Xw[2] = values[2];
+  fx = values[3];
+  fy = values[4];
+  cx = values[5];
+  cy = values[6];
+  return true;
+}
+
 }  // namespace g2o

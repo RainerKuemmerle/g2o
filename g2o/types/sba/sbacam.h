@@ -55,7 +55,7 @@ class G2O_TYPES_SBA_API SBACam : public SE3Quat {
  public:
   // camera matrix and stereo baseline
   Matrix3 Kcam;
-  double baseline;
+  double baseline = 0;
 
   // transformations
   Eigen::Matrix<double, 3, 4> w2n;  // transform from world to node coordinates

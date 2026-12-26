@@ -79,6 +79,9 @@
               "id": {
                 "type": "integer"
               },
+              "additional_values": {
+                "$ref": "#/definitions/Vector"
+              },
               "estimate": {
                 "$ref": "#/definitions/Vector"
               },
@@ -106,6 +109,9 @@
                 "$ref": "#/definitions/Ids"
               },
               "information": {
+                "$ref": "#/definitions/Vector"
+              },
+              "additional_values": {
                 "$ref": "#/definitions/Vector"
               },
               "measurement": {

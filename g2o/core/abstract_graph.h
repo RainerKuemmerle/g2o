@@ -82,6 +82,9 @@ class G2O_CORE_API AbstractGraph {
   struct G2O_CORE_API AbstractVertex : public AbstractGraphElement {
     HyperGraph::IdType id;         ///< its ID
     std::vector<double> estimate;  ///< the estimate as a vector
+    //! values stored in addition to the estimate, see
+    //! OptimizableGraph::Vertex::additionalValues()
+    std::vector<double> additional_values;
     AbstractVertex() = default;
     AbstractVertex(std::string tag, HyperGraph::IdType id,
                    std::vector<double> estimate,
@@ -99,6 +102,9 @@ class G2O_CORE_API AbstractGraph {
     std::vector<double> measurement;  ///< the measurement as a vector
     std::vector<double>
         information;  ///< upper triangular part of the information matrix
+    //! values stored in addition to the measurement, see
+    //! OptimizableGraph::Edge::additionalValues()
+    std::vector<double> additional_values;
     int level =
         0;  ///< the level of this edge, used for hierarchical optimization
     AbstractEdge() = default;

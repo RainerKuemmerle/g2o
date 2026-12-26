@@ -145,6 +145,10 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
         G2O_ERROR("Error reading vertex {} at line {}", token, line_number);
         continue;
       }
+      // optional values, e.g., the parameters of a camera
+      double value;
+      while (current_line >> value)
+        vertex.additional_values.emplace_back(value);
       result.vertices().emplace_back(vertex);
       G2O_TRACE("Read vertex {} with estimate [{}]", vertex.tag,
                 strJoin(vertex.estimate.begin(), vertex.estimate.end(), ", "));
@@ -189,6 +193,9 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
         G2O_ERROR("Error reading edge {} at line {}", token, line_number);
         continue;
       }
+      // optional values, e.g., the parameters of a camera
+      double value;
+      while (current_line >> value) edge.additional_values.emplace_back(value);
       result.edges().emplace_back(edge);
       G2O_TRACE(
           "Read edge {} connecting [{}] with measurement [{}] and information "
@@ -237,7 +244,10 @@ bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
     output << vertex.tag << " " << vertex.id << " ";
     if (type_info.dimension_at_compile_time < 0)
       output << vertex.estimate.size() << " ";
-    output << vertex.estimate << '\n';
+    output << vertex.estimate;
+    if (!vertex.additional_values.empty())
+      output << " " << vertex.additional_values;
+    output << '\n';
     printData(output, vertex.data);
   }
 
@@ -253,7 +263,10 @@ bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
     output << edge.measurement << " ";
     if (type_info.error_dimension_at_compile_time < 0)
       output << edge.information.size() << " ";
-    output << edge.information << "\n";
+    output << edge.information;
+    if (!edge.additional_values.empty())
+      output << " " << edge.additional_values;
+    output << "\n";
     printData(output, edge.data);
     if (edge.level != 0) {
       output << "G2O_EDGE_LEVEL " << edge.level << "\n";

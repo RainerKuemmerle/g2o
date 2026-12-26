@@ -88,4 +88,19 @@ void EdgeStereoSE3ProjectXYZ::linearizeOplus() {
   jacobianOplusXj_(2, 5) = jacobianOplusXj_(0, 5) - bf / z_2;
 }
 
+std::vector<double> EdgeStereoSE3ProjectXYZ::additionalValues() const {
+  return {fx, fy, cx, cy, bf};
+}
+
+bool EdgeStereoSE3ProjectXYZ::setAdditionalValues(
+    const std::vector<double>& values) {
+  if (values.size() != 5) return false;
+  fx = values[0];
+  fy = values[1];
+  cx = values[2];
+  cy = values[3];
+  bf = values[4];
+  return true;
+}
+
 }  // namespace g2o

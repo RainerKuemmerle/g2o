@@ -35,6 +35,7 @@ We have the following trivially copyable types which we need to handle.
 - Int, the unique ID of the vertex
 - [Float], the estimate of the vertex
 - Optional:
+  - [Float], additional values, e.g., the parameters of a camera
   - [Data], the data associated to the vertex
 
 ## Edge / Dynamic Edge
@@ -44,6 +45,7 @@ We have the following trivially copyable types which we need to handle.
 - [Float], the information matrix of the edge
 - Optional:
   - [Int], the unique IDs of the edge's parameters
+  - [Float], additional values, e.g., the parameters of a camera
   - [Data], the data associated to the edge
 
 A Data element belongs to a vertex or an edge in a parent/child relation.

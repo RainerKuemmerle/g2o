@@ -241,6 +241,24 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     }
 
     /**
+     * Values which are stored in addition to the estimate, e.g., the
+     * parameters of a camera. Empty if there are none.
+     */
+    [[nodiscard]] virtual std::vector<double> additionalValues() const {
+      return {};
+    }
+
+    /**
+     * Set the values returned by additionalValues(). Called while loading a
+     * graph after setting the estimate, but only if there are values.
+     * The default implementation ignores the values.
+     * @return false if the values are invalid
+     */
+    virtual bool setAdditionalValues(const std::vector<double>& /*values*/) {
+      return true;
+    }
+
+    /**
      * returns the dimension of the extended representation used by
      * get/setEstimate(double*) -1 if it is not supported
      */
@@ -426,6 +444,24 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     //! writes the measurement to an array of double
     //! @returns true on success
     virtual bool getMeasurementData(double* m) const = 0;
+
+    /**
+     * Values which are stored in addition to the measurement, e.g., the
+     * parameters of a camera. Empty if there are none.
+     */
+    [[nodiscard]] virtual std::vector<double> additionalValues() const {
+      return {};
+    }
+
+    /**
+     * Set the values returned by additionalValues(). Called while loading a
+     * graph after setting the measurement, but only if there are values.
+     * The default implementation ignores the values.
+     * @return false if the values are invalid
+     */
+    virtual bool setAdditionalValues(const std::vector<double>& /*values*/) {
+      return true;
+    }
 
     //! returns the dimension of the measurement in the extended representation
     //! which is used by get/setMeasurement;

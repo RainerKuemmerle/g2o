@@ -93,4 +93,17 @@ Vector2 EdgeSE3ProjectXYZ::cam_project(const Vector3& trans_xyz) const {
   return res;
 }
 
+std::vector<double> EdgeSE3ProjectXYZ::additionalValues() const {
+  return {fx, fy, cx, cy};
+}
+
+bool EdgeSE3ProjectXYZ::setAdditionalValues(const std::vector<double>& values) {
+  if (values.size() != 4) return false;
+  fx = values[0];
+  fy = values[1];
+  cx = values[2];
+  cy = values[3];
+  return true;
+}
+
 }  // namespace g2o
