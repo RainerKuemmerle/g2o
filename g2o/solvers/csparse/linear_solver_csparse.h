@@ -63,13 +63,15 @@ class LinearSolverCSparse : public LinearSolverCCS<MatrixType> {
 
     const double t = get_monotonic_time();
     bool ok = csparse_.solve(x, b);
-    if (!ok && this->writeDebug()) {
-      G2O_ERROR(
-          "Cholesky failure, writing debug.txt (Hessian loadable by Octave)");
-      const bool write_status = csparse_.writeSparse("debug.txt");
-      if (!write_status) G2O_ERROR("Failed to write debug.txt");
-    } else {
-      G2O_DEBUG("Cholesky failure");
+    if (!ok) {
+      if (this->writeDebug()) {
+        G2O_ERROR(
+            "Cholesky failure, writing debug.txt (Hessian loadable by Octave)");
+        const bool write_status = csparse_.writeSparse("debug.txt");
+        if (!write_status) G2O_ERROR("Failed to write debug.txt");
+      } else {
+        G2O_DEBUG("Cholesky failure");
+      }
     }
 
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
