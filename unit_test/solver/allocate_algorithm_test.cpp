@@ -78,10 +78,12 @@ class NoBlockSolver : public g2o::Solver {
 }  // namespace
 
 TEST(Dogleg, RequiresBlockSolver) {
+  // MSVC parses OptimizationAlgorithmDogleg(...) as a declaration
   EXPECT_THROW(
-      g2o::OptimizationAlgorithmDogleg(std::make_unique<NoBlockSolver>()),
+      g2o::OptimizationAlgorithmDogleg algorithm{
+          std::make_unique<NoBlockSolver>()},
       std::invalid_argument);
-  EXPECT_THROW(g2o::OptimizationAlgorithmDogleg(nullptr),
+  EXPECT_THROW(g2o::OptimizationAlgorithmDogleg algorithm{nullptr},
                std::invalid_argument);
 }
 
