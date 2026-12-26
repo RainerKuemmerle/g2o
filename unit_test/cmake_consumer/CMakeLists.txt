@@ -1,7 +1,8 @@
 # Stand-alone project which verifies that an installed g2o can be used via
 # find_package(g2o). Not part of the regular build, see the CI configuration.
 cmake_minimum_required(VERSION 3.15...3.27)
-project(g2o_consumer LANGUAGES CXX)
+# C is required by the package of CHOLMOD if g2o is built as static library
+project(g2o_consumer LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
