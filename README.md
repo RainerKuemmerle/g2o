@@ -141,14 +141,15 @@ If using [vcpkg](https://github.com/Microsoft/vcpkg), then
 
 `script\install-deps-windows.bat`
 
-or for full dependencies installation
+or for also installing the optional dependencies, i.e., spdlog, CHOLMOD, and Qt 6 (compiling Qt takes a long time)
 
 `script\install-additional-deps-windows.bat`
 
-will build and install the dependencies. The location of `vcpkg` and required
-triplet can be passed as cli arguments respectively. Note that usually vcpkg
-will auto detect the triplet. Set it only if your are not using the default
-build for your OS.
+will build and install the dependencies. The directory of `vcpkg` and the
+triplet can be passed as first and second argument, respectively. By default,
+the environment variables `VCPKG_ROOT_DIR` and `VCPKG_DEFAULT_TRIPLET` are used.
+If they are not set, the triplet is `x64-windows`. The scripts set both
+variables, which are used by the commands below.
 
 ## Compilation
 

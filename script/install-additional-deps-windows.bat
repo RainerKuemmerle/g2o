@@ -1,29 +1,17 @@
 @echo off
-set VCPKG_ROOT_DIR=%1
-set VCPKG_DEFAULT_TRIPLET=%2
-setlocal
+rem Install all the dependencies of g2o by vcpkg including the optional ones:
+rem - spdlog: logging
+rem - suitesparse-cholmod: solver based on CHOLMOD
+rem - qtbase: Qt 6 for the visualization and g2o_viewer
+rem
+rem usage: install-additional-deps-windows.bat [directory of vcpkg] [triplet]
 
-rem ----------------------------------
-rem Locate vcpkg using environment variables falling back to sensible defaults
-rem ----------------------------------
-set "VcPkgDir=%USERPROFILE%\.vcpkg\vcpkg"
-set "VcPkgTriplet=x64-windows"
-if defined VCPKG_ROOT_DIR if /i not "%VCPKG_ROOT_DIR%"=="" set "VcPkgDir=%VCPKG_ROOT_DIR%"
-if defined VCPKG_DEFAULT_TRIPLET if /i not "%VCPKG_DEFAULT_TRIPLET%"=="" set "VcPkgTriplet=%VCPKG_DEFAULT_TRIPLET%"
-
-pushd %VcPkgDir%
+rem This also sets VCPKG_ROOT_DIR and VCPKG_DEFAULT_TRIPLET
+call "%~dp0install-deps-windows.bat" %1 %2
+if errorlevel 1 exit /b 1
 
 rem ==============================
-rem Upgrade and Install packages.
+rem Install packages.
 rem ==============================
-set "VcPkgLibs=cmake eigen3 suitesparse lapack-reference openblas ceres qt5 glew"
-
-echo vcpkg found at %VcPkgDir%...
-echo installing %VcPkgLibs% for triplet %VcPkgTriplet%...
-
-call %VcPkgDir% upgrade %VcPkgLibs% --no-dry-run --triplet %VcPkgTriplet%
-call %VcPkgDir% install %VcPkgLibs% --triplet %VcPkgTriplet%
-
-popd
-
-endlocal & set "VcPkgDir=%VcPkgDir%" & set "VcPkgTriplet=%VcPkgTriplet%"
+echo installing the optional dependencies, compiling Qt takes a long time...
+"%VCPKG_ROOT_DIR%\vcpkg.exe" install spdlog suitesparse-cholmod qtbase --triplet %VCPKG_DEFAULT_TRIPLET%
