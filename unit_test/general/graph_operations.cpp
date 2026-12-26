@@ -1094,7 +1094,7 @@ std::vector<int> range_helper(int range) {
 
 TEST_F(GeneralGraphOperations, HyperDijkstraVisitor) {
   g2o::UniformCostFunction uniformCost;
-  g2o::HyperDijkstra hyperDijkstra(optimizer_);
+  g2o::HyperDijkstra hyperDijkstra(*optimizer_);
   hyperDijkstra.shortestPaths(optimizer_->vertex(0), uniformCost);
 
   g2o::HyperDijkstra::computeTree(hyperDijkstra.adjacencyMap());

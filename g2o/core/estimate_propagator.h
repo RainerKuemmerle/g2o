@@ -57,7 +57,7 @@ class G2O_CORE_API EstimatePropagatorCostBase {
  */
 class G2O_CORE_API EstimatePropagatorCost : public EstimatePropagatorCostBase {
  public:
-  explicit EstimatePropagatorCost(SparseOptimizer* graph);
+  explicit EstimatePropagatorCost(const SparseOptimizer& graph);
   double operator()(OptimizableGraph::Edge* edge,
                     const OptimizableGraph::VertexSet& from,
                     OptimizableGraph::Vertex* to) const override;
@@ -66,7 +66,7 @@ class G2O_CORE_API EstimatePropagatorCost : public EstimatePropagatorCostBase {
   }
 
  protected:
-  SparseOptimizer* graph_;
+  const SparseOptimizer& graph_;
 };
 
 /**
@@ -78,14 +78,14 @@ class G2O_CORE_API EstimatePropagatorCost : public EstimatePropagatorCostBase {
 class G2O_CORE_API EstimatePropagatorCostOdometry
     : public EstimatePropagatorCostBase {
  public:
-  explicit EstimatePropagatorCostOdometry(SparseOptimizer* graph);
+  explicit EstimatePropagatorCostOdometry(const SparseOptimizer& graph);
   double operator()(OptimizableGraph::Edge* edge,
                     const OptimizableGraph::VertexSet& from,
                     OptimizableGraph::Vertex* to) const override;
   [[nodiscard]] std::string_view name() const override { return "odometry"; }
 
  protected:
-  SparseOptimizer* graph_;
+  const SparseOptimizer& graph_;
 };
 
 /**
@@ -169,10 +169,11 @@ class G2O_CORE_API EstimatePropagator {
       std::unordered_map<std::shared_ptr<OptimizableGraph::Vertex>,
                          AdjacencyMapEntry, VertexIDHashFunction>;
 
-  explicit EstimatePropagator(OptimizableGraph* g);
+  //! the graph has to outlive this object
+  explicit EstimatePropagator(OptimizableGraph& g);
   OptimizableGraph::VertexSet& visited() { return visited_; }
   AdjacencyMap& adjacencyMap() { return adjacencyMap_; }
-  OptimizableGraph* graph() { return graph_; }
+  OptimizableGraph& graph() { return graph_; }
 
   /**
    * propagate an initial guess starting from v. The function computes a
@@ -201,7 +202,7 @@ class G2O_CORE_API EstimatePropagator {
 
   AdjacencyMap adjacencyMap_;
   OptimizableGraph::VertexSet visited_;
-  OptimizableGraph* graph_;
+  OptimizableGraph& graph_;
 };
 
 }  // namespace g2o

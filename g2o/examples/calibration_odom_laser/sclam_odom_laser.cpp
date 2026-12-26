@@ -131,8 +131,7 @@ int run_sclam_odom_laser(int argc, char** argv) {
   addOdometryCalibLinksDifferential(optimizer, robotLaserQueue);
 
   // sanity check
-  auto dummy = std::shared_ptr<HyperGraph>(&optimizer, [](HyperGraph*) {});
-  HyperDijkstra d(dummy);
+  HyperDijkstra d(optimizer);
   UniformCostFunction f;
   d.shortestPaths(gauge, f);
   // cerr << PVAR(d.visited().size()) << endl;

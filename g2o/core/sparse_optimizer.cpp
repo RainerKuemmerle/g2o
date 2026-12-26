@@ -186,9 +186,7 @@ int SparseOptimizer::numConnectedComponents(int level) const {
     int level;
   };
 
-  std::shared_ptr<HyperGraph> graph(const_cast<SparseOptimizer*>(this),
-                                    [](HyperGraph*) {});
-  HyperDijkstra d(graph);
+  HyperDijkstra d(*this);
   LevelCostFunction cost(level);
 
   HyperGraph::VertexSet remaining;
@@ -411,7 +409,7 @@ bool SparseOptimizer::initializeOptimization(HyperGraph::EdgeSet& eset) {
 }
 
 void SparseOptimizer::computeInitialGuess() {
-  EstimatePropagatorCost costFunction(this);
+  EstimatePropagatorCost costFunction(*this);
   computeInitialGuess(costFunction);
 }
 
@@ -456,7 +454,7 @@ void SparseOptimizer::computeInitialGuess(
     }
   }
 
-  EstimatePropagator estimatePropagator(this);
+  EstimatePropagator estimatePropagator(*this);
   estimatePropagator.propagate(fixedVertices, propagator);
 
   // restoring the vertices that should not be initialized

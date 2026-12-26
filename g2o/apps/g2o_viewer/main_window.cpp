@@ -158,7 +158,7 @@ void MainWindow::on_btnInitialGuess_clicked() {
     case 1:
       // odometry
       {
-        g2o::EstimatePropagatorCostOdometry costFunction(viewer->graph.get());
+        g2o::EstimatePropagatorCostOdometry costFunction(*viewer->graph);
         viewer->graph->computeInitialGuess(costFunction);
       }
       break;

@@ -1,8 +1,11 @@
 """Tests for g2o core functionality (optimizer, solvers, algorithms)."""
 
 # g2o will be available after conftest.py sets sys.path
+import gc
+
 import g2opy as g2o
 import numpy as np
+import pytest
 
 
 class TestSparseOptimizer:
@@ -179,3 +182,21 @@ class TestErrorComputation:
 
         # Chi2 should improve or stay the same
         assert final_chi2 <= initial_chi2 + 1e-6
+
+
+class TestGraphTraversal:
+    """Test cases for the classes traversing the graph."""
+
+    @pytest.mark.parametrize("cls", [g2o.HyperDijkstra, g2o.EstimatePropagator])
+    def test_graph_is_kept_alive(self, cls):
+        """The graph has to be available as long as the traversal object."""
+        optimizer = g2o.SparseOptimizer()
+        vertex = g2o.VertexSE2()
+        vertex.set_id(42)
+        optimizer.add_vertex(vertex)
+
+        traversal = cls(optimizer)
+        assert traversal.graph() is optimizer
+        del optimizer
+        gc.collect()
+        assert traversal.graph().vertex(42).id() == 42

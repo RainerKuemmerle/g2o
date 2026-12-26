@@ -166,9 +166,7 @@ bool SolverSLAM2DLinear::solveOrientation() {
   VectorX thetaGuess;
   thetaGuess.setZero(optimizer_->indexMapping().size());
   UniformCostFunction uniformCost;
-  auto pointerWrapper =
-      std::shared_ptr<HyperGraph>(optimizer_, [](HyperGraph*) {});
-  HyperDijkstra hyperDijkstra(pointerWrapper);
+  HyperDijkstra hyperDijkstra(*optimizer_);
   hyperDijkstra.shortestPaths(root, uniformCost);
 
   HyperDijkstra::computeTree(hyperDijkstra.adjacencyMap());

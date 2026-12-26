@@ -60,8 +60,8 @@ void EstimatePropagator::AdjacencyMapEntry::reset() {
   inQueue_ = false;
 }
 
-EstimatePropagator::EstimatePropagator(OptimizableGraph* g) : graph_(g) {
-  for (const auto& it : graph_->vertices()) {
+EstimatePropagator::EstimatePropagator(OptimizableGraph& g) : graph_(g) {
+  for (const auto& it : graph_.vertices()) {
     AdjacencyMapEntry entry;
     entry.child_ =
         std::static_pointer_cast<OptimizableGraph::Vertex>(it.second);
@@ -106,7 +106,7 @@ void EstimatePropagator::propagate(
     frontier.push(&it->second);
   }
 
-  auto vertex_id_edge_lookup = graph_->createVertexEdgeLookup();
+  auto vertex_id_edge_lookup = graph_.createVertexEdgeLookup();
 
   while (!frontier.empty()) {
     AdjacencyMapEntry* entry = frontier.pop();
@@ -233,20 +233,20 @@ EstimatePropagator::PriorityQueue::pop() {
   return entry;
 }
 
-EstimatePropagatorCost::EstimatePropagatorCost(SparseOptimizer* graph)
+EstimatePropagatorCost::EstimatePropagatorCost(const SparseOptimizer& graph)
     : graph_(graph) {}
 
 double EstimatePropagatorCost::operator()(
     OptimizableGraph::Edge* edge, const OptimizableGraph::VertexSet& from,
     OptimizableGraph::Vertex* to) const {
-  auto it = graph_->findActiveEdge(edge);
-  if (it == graph_->activeEdges().end())  // it has to be an active edge
+  auto it = graph_.findActiveEdge(edge);
+  if (it == graph_.activeEdges().end())  // it has to be an active edge
     return std::numeric_limits<double>::max();
   return edge->initialEstimatePossible(from, to);
 }
 
 EstimatePropagatorCostOdometry::EstimatePropagatorCostOdometry(
-    SparseOptimizer* graph)
+    const SparseOptimizer& graph)
     : graph_(graph) {}
 
 double EstimatePropagatorCostOdometry::operator()(
@@ -257,8 +257,8 @@ double EstimatePropagatorCostOdometry::operator()(
   if (std::abs(from->id() - to->id()) !=
       1)  // simple method to identify odometry edges in a pose graph
     return std::numeric_limits<double>::max();
-  auto it = graph_->findActiveEdge(edge);
-  if (it == graph_->activeEdges().end())  // it has to be an active edge
+  auto it = graph_.findActiveEdge(edge);
+  if (it == graph_.activeEdges().end())  // it has to be an active edge
     return std::numeric_limits<double>::max();
   return edge->initialEstimatePossible(from_, to);
 }
