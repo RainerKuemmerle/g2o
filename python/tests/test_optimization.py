@@ -200,3 +200,28 @@ class TestOptimizationWithNoise:
 
         # Should improve
         assert final_chi2 < initial_chi2
+
+
+class TestMarginals:
+    """Test computing the marginals after an optimization."""
+
+    def test_compute_marginals(self, simple_se2_graph):
+        """The blocks have to match the inverse of the full system."""
+        simple_se2_graph.initialize_optimization()
+        assert simple_se2_graph.optimize(5)
+
+        vertices = [
+            v for v in simple_se2_graph.active_vertices() if v.hessian_index() >= 0
+        ]
+        assert vertices
+        indices = [(v.hessian_index(), v.hessian_index()) for v in vertices]
+        marginals, ok = simple_se2_graph.compute_marginals(indices)
+        assert ok
+
+        block_cols = marginals.block_cols()
+        for row, col in indices:
+            covariance = marginals.block(row, col)
+            assert covariance.shape == (3, 3)
+            assert np.allclose(covariance, covariance.T)
+            assert np.all(np.linalg.eigvalsh(covariance) > 0)
+            assert np.array_equal(covariance, block_cols[col][row])

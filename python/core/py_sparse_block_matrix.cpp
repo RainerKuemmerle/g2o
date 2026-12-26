@@ -1,5 +1,9 @@
 #include "py_sparse_block_matrix.h"
 
+#include <map>
+#include <string>
+#include <vector>
+
 #include "g2opy.h"
 
 #include "g2o/core/sparse_block_matrix.h"
@@ -33,10 +37,20 @@ void templatedSparseBlockMatrix(py::module_& m, const std::string& suffix) {
       .def("non_zeros", &CLS::nonZeros)
       .def("non_zeros_blocks", &CLS::nonZeroBlocks)
       .def("scale", &CLS::scale)
-      .def("block_cols",
-           static_cast<const std::vector<typename CLS::IntBlockMap>& (CLS::*)(
-               void) const>(&CLS::blockCols),
-           py::rv_policy::reference_internal)
+      .def(
+          "block_cols",
+          [](const CLS& sparse_block) {
+            // the matrix owns the blocks, provide views on them
+            std::vector<std::map<int, MatrixType*>> result;
+            result.reserve(sparse_block.blockCols().size());
+            for (const auto& col : sparse_block.blockCols()) {
+              auto& column_view = result.emplace_back();
+              for (const auto& [row, block] : col)
+                column_view.emplace(row, block.get());
+            }
+            return result;
+          },
+          py::rv_policy::reference_internal)
       .def("row_block_indices",
            static_cast<const std::vector<int>& (CLS::*)(void) const>(
                &CLS::rowBlockIndices))
