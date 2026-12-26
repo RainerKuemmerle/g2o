@@ -1,5 +1,7 @@
 #include "py_sparse_optimizer.h"
 
+#include <atomic>
+#include <memory>
 #include <sstream>
 #include <utility>
 
@@ -52,7 +54,7 @@ void declareSparseOptimizer(py::module_& m) {
       .def(
           "compute_marginals",
           [](CLS& optimizer,
-             const std::vector<std::pair<int, int> >& block_indices) {
+             const std::vector<std::pair<int, int>>& block_indices) {
             auto* spinv = new SparseBlockMatrix<MatrixX>();
             bool result = optimizer.computeMarginals(*spinv, block_indices);
             return std::make_pair(spinv, result);
@@ -97,10 +99,26 @@ void declareSparseOptimizer(py::module_& m) {
       .def("set_verbose", &CLS::setVerbose,
            "verbose"_a)  // -> void
 
-      .def("set_force_stop_flag", &CLS::setForceStopFlag,
-           "flag"_a)                                // -> void
-      .def("force_stop_flag", &CLS::forceStopFlag)  // -> bool*
-      .def("terminate", &CLS::terminate)            // -> bool
+      .def(
+          "set_force_stop_flag",
+          [](py::handle_t<CLS> self, bool flag) {
+            auto& optimizer = py::cast<CLS&>(self);
+            if (optimizer.forceStopFlag()) {
+              optimizer.forceStopFlag()->store(flag);
+              return;
+            }
+            // the optimizer only stores a pointer, tie the flag to the lifetime
+            // of the python object
+            auto stop_flag = std::make_unique<std::atomic<bool>>(flag);
+            optimizer.setForceStopFlag(stop_flag.get());
+            py::detail::keep_alive(self.ptr(), stop_flag.release(),
+                                   [](void* p) noexcept {
+                                     delete static_cast<std::atomic<bool>*>(p);
+                                   });
+          },
+          "flag"_a)
+      .def("force_stop_flag", &CLS::terminate)  // -> bool
+      .def("terminate", &CLS::terminate)        // -> bool
 
       .def("index_mapping", &CLS::indexMapping)  // -> const VertexContainer&
       .def("active_vertices",
