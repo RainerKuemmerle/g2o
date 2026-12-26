@@ -181,3 +181,29 @@ TEST(BlockSolver, DoglegWithSchurComplement) {
   EXPECT_EQ(iterations[0], iterations[1]);
   EXPECT_NEAR(chi2[0], chi2[1], 1e-9);
 }
+
+TEST(GaussNewton, FailureKeepsEstimate) {
+  g2o::SparseOptimizer optimizer;
+  optimizer.setAlgorithm(
+      std::make_shared<g2o::OptimizationAlgorithmGaussNewton>(createSolver()));
+  auto v0 = std::make_shared<g2o::VertexSE2>();
+  v0->setId(0);
+  v0->setFixed(true);
+  auto v1 = std::make_shared<g2o::VertexSE2>();
+  v1->setId(1);
+  optimizer.addVertex(v0);
+  optimizer.addVertex(v1);
+  auto e = std::make_shared<g2o::EdgeSE2>();
+  e->setVertex(0, v0);
+  e->setVertex(1, v1);
+  e->setMeasurement(g2o::SE2(1, 0, 0));
+  optimizer.addEdge(e);
+  optimizer.initializeOptimization();
+  ASSERT_EQ(1, optimizer.optimize(1));
+
+  const g2o::Vector3 before(1.2, 0.1, 0.1);
+  v1->setEstimate(g2o::SE2(before));
+  e->information()(0, 0) = -1;  // not positive definite
+  EXPECT_EQ(0, optimizer.optimize(1));
+  EXPECT_TRUE(v1->estimate().toVector().isApprox(before));
+}

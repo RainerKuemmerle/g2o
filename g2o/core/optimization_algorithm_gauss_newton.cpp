@@ -80,12 +80,14 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmGaussNewton::solve(
     t = get_monotonic_time();
   }
 
+  // there is no valid update, keep the current estimate
+  if (!ok) return kFail;
+
   optimizer_->update(solver_.x());
   if (globalStats) {
     globalStats->timeUpdate = get_monotonic_time() - t;
   }
-  if (ok) return kOk;
-  return kFail;
+  return kOk;
 }
 
 void OptimizationAlgorithmGaussNewton::printVerbose(std::ostream& os) const {
