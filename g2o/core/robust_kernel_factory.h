@@ -70,13 +70,10 @@ class RobustKernelCreator : public AbstractRobustKernelCreator {
 class G2O_CORE_API RobustKernelFactory {
  public:
   //! return the instance
-  static RobustKernelFactory* instance();
+  static RobustKernelFactory& instance();
 
   RobustKernelFactory(RobustKernelFactory const&) = delete;
   RobustKernelFactory& operator=(RobustKernelFactory const&) = delete;
-
-  //! free the instance
-  static void destroy();
 
   /**
    * register a tag for a specific creator
@@ -111,16 +108,13 @@ class G2O_CORE_API RobustKernelFactory {
   RobustKernelFactory() = default;
 
   CreatorMap creator_;  ///< look-up map for the existing creators
-
- private:
-  static std::unique_ptr<RobustKernelFactory> factoryInstance_;
 };
 
 template <typename T>
 class RegisterRobustKernelProxy {
  public:
   explicit RegisterRobustKernelProxy(const std::string& name) {
-    RobustKernelFactory::instance()->registerRobustKernel(
+    RobustKernelFactory::instance().registerRobustKernel(
         name, AbstractRobustKernelCreator::Ptr(new RobustKernelCreator<T>()));
   }
 };

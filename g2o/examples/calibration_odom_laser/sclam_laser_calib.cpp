@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
 
   CLI11_PARSE(app, argc, argv);
 
-  g2o::OptimizationAlgorithmFactory* solverFactory =
+  g2o::OptimizationAlgorithmFactory& solverFactory =
       g2o::OptimizationAlgorithmFactory::instance();
 
   g2o::SparseOptimizer optimizer;
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
   optimizer.setForceStopFlag(&hasToStop);
 
   g2o::OptimizationAlgorithmProperty solverProperty;
-  optimizer.setAlgorithm(solverFactory->construct("lm_var", solverProperty));
+  optimizer.setAlgorithm(solverFactory.construct("lm_var", solverProperty));
 
   // loading
   if (!g2o::Gm2dlIO::readGm2dl(inputFilename, optimizer, false)) {

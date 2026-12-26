@@ -138,10 +138,7 @@ class G2O_CORE_API HyperGraphElementActionCollection
 class G2O_CORE_API HyperGraphActionLibrary {
  public:
   //! return the single instance of the HyperGraphActionLibrary
-  static HyperGraphActionLibrary* instance();
-  //! free the instance
-  static void destroy();
-
+  static HyperGraphActionLibrary& instance();
   HyperGraphActionLibrary(HyperGraphActionLibrary const&) = delete;
   HyperGraphActionLibrary& operator=(HyperGraphActionLibrary const&) = delete;
 
@@ -161,9 +158,6 @@ class G2O_CORE_API HyperGraphActionLibrary {
  protected:
   HyperGraphActionLibrary() = default;
   HyperGraphElementActionCollection::ActionMap actionMap_;
-
- private:
-  static std::unique_ptr<HyperGraphActionLibrary> actionLibInstance_;
 };
 
 /**
@@ -197,7 +191,7 @@ class RegisterActionProxy {
  public:
   RegisterActionProxy() {
     action_.reset(new T());
-    HyperGraphActionLibrary::instance()->registerAction(action_);
+    HyperGraphActionLibrary::instance().registerAction(action_);
   }
 
  private:

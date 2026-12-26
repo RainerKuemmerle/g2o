@@ -43,14 +43,9 @@ AbstractOptimizationAlgorithmCreator::AbstractOptimizationAlgorithmCreator(
     OptimizationAlgorithmProperty p)
     : property_(std::move(p)) {}
 
-std::unique_ptr<OptimizationAlgorithmFactory>
-    OptimizationAlgorithmFactory::factoryInstance_;
-
-OptimizationAlgorithmFactory* OptimizationAlgorithmFactory::instance() {
-  if (factoryInstance_ == nullptr) {
-    factoryInstance_.reset(new OptimizationAlgorithmFactory);
-  }
-  return factoryInstance_.get();
+OptimizationAlgorithmFactory& OptimizationAlgorithmFactory::instance() {
+  static OptimizationAlgorithmFactory instance;
+  return instance;
 }
 
 void OptimizationAlgorithmFactory::registerSolver(
@@ -84,11 +79,6 @@ std::unique_ptr<OptimizationAlgorithm> OptimizationAlgorithmFactory::construct(
   }
   G2O_WARN("SOLVER FACTORY: Unable to create solver {}", name);
   return std::unique_ptr<OptimizationAlgorithm>();
-}
-
-void OptimizationAlgorithmFactory::destroy() {
-  std::unique_ptr<OptimizationAlgorithmFactory> aux;
-  factoryInstance_.swap(aux);
 }
 
 void OptimizationAlgorithmFactory::listSolvers(std::ostream& os) const {
@@ -131,7 +121,7 @@ RegisterOptimizationAlgorithmProxy::RegisterOptimizationAlgorithmProxy(
   (void)ptr;
   G2O_DEBUG("Registering optimization algorithm {} of type {}",
             creator_->property().name, typeid(*ptr).name());
-  OptimizationAlgorithmFactory::instance()->registerSolver(creator_);
+  OptimizationAlgorithmFactory::instance().registerSolver(creator_);
 }
 
 }  // namespace g2o

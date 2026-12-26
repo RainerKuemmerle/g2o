@@ -57,7 +57,7 @@ std::unordered_set<std::string> kInternalTokens = {"G2O_EDGE_LEVEL"};
 namespace g2o {
 
 std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
   std::unordered_set<std::string> warned_unknown_types;
 
   AbstractGraph result;
@@ -108,7 +108,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
 
     token = mapType(token);
     G2O_TRACE("Reading token {}", token);
-    Factory::TypeInfo type_info = factory->typeInfo(token);
+    Factory::TypeInfo type_info = factory.typeInfo(token);
     if (type_info.elementTypeBit < 0) {
       if (warned_unknown_types.count(token) != 1) {
         warned_unknown_types.insert(token);
@@ -219,7 +219,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
 }
 
 bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
 
   for (const auto& param : graph.parameters()) {
     output << param.tag << " " << param.id << " " << param.value << '\n';
@@ -233,7 +233,7 @@ bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
   };
 
   for (const auto& vertex : graph.vertices()) {
-    const Factory::TypeInfo type_info = factory->typeInfo(vertex.tag);
+    const Factory::TypeInfo type_info = factory.typeInfo(vertex.tag);
     output << vertex.tag << " " << vertex.id << " ";
     if (type_info.dimension_at_compile_time < 0)
       output << vertex.estimate.size() << " ";
@@ -242,7 +242,7 @@ bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
   }
 
   for (const auto& edge : graph.edges()) {
-    const Factory::TypeInfo type_info = factory->typeInfo(edge.tag);
+    const Factory::TypeInfo type_info = factory.typeInfo(edge.tag);
     output << edge.tag << " ";
     if (type_info.number_vertices_at_compile_time < 0)
       output << edge.ids.size() << " ";

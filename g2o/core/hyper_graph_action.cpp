@@ -36,9 +36,6 @@
 
 namespace g2o {
 
-std::unique_ptr<HyperGraphActionLibrary>
-    HyperGraphActionLibrary::actionLibInstance_;
-
 HyperGraphAction::ParametersIteration::ParametersIteration(int iter)
     : HyperGraphAction::Parameters(), iteration(iter) {}
 
@@ -89,17 +86,9 @@ bool HyperGraphElementActionCollection::unregisterAction(
   return false;
 }
 
-HyperGraphActionLibrary* HyperGraphActionLibrary::instance() {
-  if (actionLibInstance_ == nullptr) {
-    actionLibInstance_ =
-        std::unique_ptr<HyperGraphActionLibrary>(new HyperGraphActionLibrary);
-  }
-  return actionLibInstance_.get();
-}
-
-void HyperGraphActionLibrary::destroy() {
-  std::unique_ptr<HyperGraphActionLibrary> aux;
-  actionLibInstance_.swap(aux);
+HyperGraphActionLibrary& HyperGraphActionLibrary::instance() {
+  static HyperGraphActionLibrary instance;
+  return instance;
 }
 
 HyperGraphElementAction::HyperGraphElementActionPtr
@@ -184,7 +173,7 @@ DrawAction::Parameters* DrawAction::refreshPropertyPtrs(
 void DrawAction::initializeDrawActionsCache() {
   if (!cacheDrawActions_) {
     cacheDrawActions_ =
-        HyperGraphActionLibrary::instance()->actionByName("draw");
+        HyperGraphActionLibrary::instance().actionByName("draw");
   }
 }
 

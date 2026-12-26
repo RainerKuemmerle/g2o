@@ -74,14 +74,14 @@ class OptimizableGraphDynamicEdgeIO
  protected:
   void SetUp() override {
     // Register the specific types of the test once
-    g2o::Factory* factory = g2o::Factory::instance();
-    if (!factory->knowsTag("TEST_DYN_VERTEX")) {
-      factory->registerType(
+    g2o::Factory& factory = g2o::Factory::instance();
+    if (!factory.knowsTag("TEST_DYN_VERTEX")) {
+      factory.registerType(
           "TEST_DYN_VERTEX",
           std::make_unique<g2o::HyperGraphElementCreator<DynamicVertex>>());
     }
-    if (!factory->knowsTag("TEST_EDGE_FOR_DYN")) {
-      factory->registerType(
+    if (!factory.knowsTag("TEST_EDGE_FOR_DYN")) {
+      factory.registerType(
           "TEST_EDGE_FOR_DYN",
           std::make_unique<
               g2o::HyperGraphElementCreator<EdgeForDynamicVertex>>());

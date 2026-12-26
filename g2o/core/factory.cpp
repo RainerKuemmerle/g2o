@@ -39,16 +39,9 @@
 
 namespace g2o {
 
-std::unique_ptr<Factory> Factory::factoryInstance_;
-
-Factory* Factory::instance() {
-  if (factoryInstance_ == nullptr) {
-    factoryInstance_.reset(new Factory);
-    G2O_TRACE("Factory allocated {}",
-              static_cast<void*>(factoryInstance_.get()));
-  }
-
-  return factoryInstance_.get();
+Factory& Factory::instance() {
+  static Factory instance;
+  return instance;
 }
 
 void Factory::registerType(
@@ -190,11 +183,6 @@ Factory::TypeInfo Factory::typeInfo(const std::string& tag) const {
   auto foundIt = creator_.find(tag);
   if (foundIt == creator_.end()) return TypeInfo();
   return foundIt->second->type_info;
-}
-
-void Factory::destroy() {
-  std::unique_ptr<Factory> aux;
-  factoryInstance_.swap(aux);
 }
 
 void Factory::printRegisteredTypes(std::ostream& os, bool comment) const {

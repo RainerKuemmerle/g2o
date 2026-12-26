@@ -123,8 +123,8 @@ int main(int argc, char** argv) {
   // allocate the solver
   g2o::OptimizationAlgorithmProperty solverProperty;
   optimizer.setAlgorithm(
-      g2o::OptimizationAlgorithmFactory::instance()->construct("lm_dense",
-                                                               solverProperty));
+      g2o::OptimizationAlgorithmFactory::instance().construct("lm_dense",
+                                                              solverProperty));
 
   // build the optimization problem given the points
   // 1. add the circle vertex

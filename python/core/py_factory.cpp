@@ -24,7 +24,7 @@ void declareFactory(py::module_& m) {
 
   py::class_<Factory>(m, "Factory", py::never_destruct{})
       .def_static(
-          "instance", []() -> Factory* { return Factory::instance(); },
+          "instance", []() -> Factory* { return &Factory::instance(); },
           py::rv_policy::reference)
       .def(
           "knows_tag",

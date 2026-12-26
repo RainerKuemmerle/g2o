@@ -158,9 +158,9 @@ int main(int argc, char** argv) {
   const std::vector<std::string> available_solvers = []() {
     std::vector<std::string> solvers;
     solvers.reserve(
-        OptimizationAlgorithmFactory::instance()->creatorList().size());
+        OptimizationAlgorithmFactory::instance().creatorList().size());
     for (const auto& creator :
-         OptimizationAlgorithmFactory::instance()->creatorList()) {
+         OptimizationAlgorithmFactory::instance().creatorList()) {
       solvers.emplace_back(creator->property().name);
     }
     return solvers;
@@ -235,19 +235,19 @@ int main(int argc, char** argv) {
 
   CLI11_PARSE(app, argc, argv);
 
-  OptimizationAlgorithmFactory* solverFactory =
+  OptimizationAlgorithmFactory& solverFactory =
       OptimizationAlgorithmFactory::instance();
   if (listSolvers) {
-    solverFactory->listSolvers(cout);
+    solverFactory.listSolvers(cout);
   }
 
   if (listTypes) {
-    g2o::Factory::instance()->printRegisteredTypes(cout, true);
+    g2o::Factory::instance().printRegisteredTypes(cout, true);
   }
 
   if (listRobustKernels) {
     std::vector<std::string> kernels;
-    g2o::RobustKernelFactory::instance()->fillKnownKernels(kernels);
+    g2o::RobustKernelFactory::instance().fillKnownKernels(kernels);
     cout << "Robust Kernels:\n";
     for (auto& kernel : kernels) {
       cout << kernel << '\n';
@@ -271,7 +271,7 @@ int main(int argc, char** argv) {
 
   // allocating the desired solver + testing whether the solver is okay
   g2o::OptimizationAlgorithmProperty solverProperty;
-  optimizer.setAlgorithm(solverFactory->construct(strSolver, solverProperty));
+  optimizer.setAlgorithm(solverFactory.construct(strSolver, solverProperty));
   if (!optimizer.solver()) {
     cerr << "Error allocating solver. Allocating \"" << strSolver
          << "\" failed!\n";
@@ -395,7 +395,7 @@ int main(int argc, char** argv) {
 
   if (!robustKernel.empty()) {
     g2o::AbstractRobustKernelCreator::Ptr creator =
-        g2o::RobustKernelFactory::instance()->creator(robustKernel);
+        g2o::RobustKernelFactory::instance().creator(robustKernel);
     cerr << "# Preparing robust error function ... ";
     g2o::RobustKernelPtr robustKernel = creator->construct();
     if (huberWidth > 0) robustKernel->setDelta(huberWidth);
@@ -687,7 +687,7 @@ int main(int argc, char** argv) {
       }
       std::set<std::string> edgeTypes;
       for (const auto& it : optimizer.edges()) {
-        edgeTypes.insert(g2o::Factory::instance()->tag(it.get()));
+        edgeTypes.insert(g2o::Factory::instance().tag(it.get()));
       }
       std::stringstream edgeTypesString;
       for (const auto& edgeType : edgeTypes) {

@@ -120,8 +120,8 @@ int main(int argc, const char* argv[]) {
 
   g2o::OptimizationAlgorithmProperty solverProperty;
   optimizer.setAlgorithm(
-      g2o::OptimizationAlgorithmFactory::instance()->construct(solverName,
-                                                               solverProperty));
+      g2o::OptimizationAlgorithmFactory::instance().construct(solverName,
+                                                              solverProperty));
 
   std::vector<g2o::Vector3> true_points;
   for (size_t i = 0; i < 500; ++i) {

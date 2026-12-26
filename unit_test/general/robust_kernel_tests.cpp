@@ -33,30 +33,30 @@
 using namespace testing;  // NOLINT
 
 TEST(General, RobustKernelFactory) {
-  g2o::RobustKernelFactory* factory = g2o::RobustKernelFactory::instance();
+  g2o::RobustKernelFactory& factory = g2o::RobustKernelFactory::instance();
 
   std::vector<std::string> kernels;
-  factory->fillKnownKernels(kernels);
+  factory.fillKnownKernels(kernels);
 
   ASSERT_THAT(kernels, SizeIs(Gt(0)));
 
   for (const auto& s : kernels) {
-    ASSERT_THAT(factory->creator(s), NotNull());
+    ASSERT_THAT(factory.creator(s), NotNull());
   }
   for (const auto& s : kernels) {
-    auto kernel = factory->construct(s);
+    auto kernel = factory.construct(s);
     ASSERT_THAT(kernel, NotNull());
   }
 
   // remove one kernel
   const std::string kernelToRemove = kernels[kernels.size() / 2];
-  factory->unregisterType(kernelToRemove);
+  factory.unregisterType(kernelToRemove);
   // check that we cannot create it
-  ASSERT_THAT(factory->creator(kernelToRemove), IsNull());
-  ASSERT_THAT(factory->construct(kernelToRemove), IsNull());
+  ASSERT_THAT(factory.creator(kernelToRemove), IsNull());
+  ASSERT_THAT(factory.construct(kernelToRemove), IsNull());
   // check that we removed exactky that desired kernel
   std::vector<std::string> kernelsAfterRemoval;
-  factory->fillKnownKernels(kernelsAfterRemoval);
+  factory.fillKnownKernels(kernelsAfterRemoval);
   ASSERT_THAT(kernelsAfterRemoval, Not(Contains(kernelToRemove)));
   ASSERT_THAT(kernelsAfterRemoval, IsSubsetOf(kernels));
   ASSERT_THAT(kernelsAfterRemoval, SizeIs(kernels.size() - 1));
