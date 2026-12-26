@@ -46,7 +46,7 @@ jobs:
 
       - name: Install libraries with vcpkg
         run: |
-          vcpkg --triplet x64-windows install eigen3 nlohmann-json
+          .\script\install-deps-windows.bat C:\vcpkg x64-windows
 
       - name: Eigen Introspection
         run: |
