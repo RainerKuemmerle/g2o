@@ -42,7 +42,7 @@ pip install g2opy
 
 See [g2opy](https://pypi.org/project/g2opy/) for more.
 
-See [g2o-python](https://github.com/miquelmassot/g2o-python) for another project releasing of g2o's python bindings.
+See [g2o-python](https://github.com/miquelmassot/g2o-python) for another project releasing Python bindings of g2o.
 See below for how to install the python bindings from this repository directly.
 
 ## Papers Describing the Approach
@@ -70,7 +70,7 @@ The following parts are licensed under GPL3+:
 
 -   g2o_viewer
 -   g2o_incremental
--   slam2d_g2o (example for 2D SLAM with a QGLviewer GUI)
+-   slam2d_g2o (example for 2D SLAM with a Qt 6 GUI)
 
 Please note that some features of CHOLMOD (which may be used by g2o, see
 libsuitesparse below) are licensed under the GPL. To avoid the GPL, you may
@@ -98,7 +98,7 @@ licenses for more details.
 ## Requirements
 
 -   C++17 compiler (CI pipeline runs with gcc, clang and MSVC)
--   cmake <http://www.cmake.org>
+-   cmake 3.15 or newer <http://www.cmake.org>
 -   Eigen3 <http://eigen.tuxfamily.org>
 
 On Ubuntu / Debian these dependencies are resolved by installing the
@@ -112,7 +112,7 @@ following packages.
 -   spdlog <https://github.com/gabime/spdlog>
 -   suitesparse <http://faculty.cse.tamu.edu/davis/suitesparse.html>
 -   JSON for Modern C++ <https://github.com/nlohmann/json>
--   Qt6 <http://qt-project.org>
+-   Qt6 <http://qt-project.org>, required for g2o_viewer and slam2d_g2o
 
 On Ubuntu / Debian these dependencies are resolved by installing the
 following packages.
@@ -120,12 +120,11 @@ following packages.
 -   libspdlog-dev
 -   libsuitesparse-dev
 -   nlohmann-json3-dev
--   qt6-declarative-dev
--   qt6-qmake
+-   qt6-base-dev
 
 You can install those packages with the following command
 ```
-sudo apt install libeigen3-dev libspdlog-dev libsuitesparse-dev nlohmann-json3-dev qt6-declarative-dev qt6-qmake
+sudo apt install libeigen3-dev libspdlog-dev libsuitesparse-dev nlohmann-json3-dev qt6-base-dev
 ```
 
 ## Mac OS X
@@ -173,25 +172,25 @@ On Windows with `vcpkg` the following commands will generate build scripts (plea
 ```
 mkdir build
 cd build
-cmake -DG2O_BUILD_APPS=ON -DG2O_BUILD_EXAMPLES=ON-DVCPKG_TARGET_TRIPLET="%VCPKG_DEFAULT_TRIPLET%" -DCMAKE_TOOLCHAIN_FILE="%VCPKG_ROOT_DIR%\scripts\buildsystems\vcpkg.cmake" ..`
+cmake -DG2O_BUILD_APPS=ON -DG2O_BUILD_EXAMPLES=ON -DVCPKG_TARGET_TRIPLET="%VCPKG_DEFAULT_TRIPLET%" -DCMAKE_TOOLCHAIN_FILE="%VCPKG_ROOT_DIR%\scripts\buildsystems\vcpkg.cmake" ..
 cmake --build . --target ALL_BUILD
 ```
 
 If you are compiling on Windows and you are for some reasons **not** using `vcpkg` please download Eigen3 and extract it.
-Within cmake-gui set the variable EIGEN3_INCLUDE_DIR to that directory.
+Configure and install it by cmake. Afterwards set the variable Eigen3_DIR to the directory containing `Eigen3Config.cmake`.
 
 ```
 mkdir build
 cd build
-cmake .. -DG2O_BUILD_APPS=ON -DG2O_BUILD_EXAMPLES=ON -DEIGEN3_INCLUDE_DIR="<THE_PATH_WHERE_YOU_PLACED_EIGEN3_AND_THE_EIGEN3_CMakeLists.txt>"
+cmake .. -DG2O_BUILD_APPS=ON -DG2O_BUILD_EXAMPLES=ON -DEigen3_DIR="<PATH_TO_THE_DIRECTORY_OF_Eigen3Config.cmake>"
 ```
 
 ## Cross-Compiling for Android
 
 ```
-mkdir build`
-cd build`
-cmake -DCMAKE_TOOLCHAIN_FILE=../script/android.toolchain.cmake -DANDROID_NDK=<YOUR_PATH_TO_ANDROID_NDK_r10d+> -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI="armeabi-v7a with NEON" -DEIGEN3_INCLUDE_DIR="<YOUR_PATH_TO_EIGEN>" -DEIGEN3_VERSION_OK=ON ..
+mkdir build
+cd build
+cmake -DCMAKE_TOOLCHAIN_FILE=../script/android.toolchain.cmake -DANDROID_NDK=<YOUR_PATH_TO_ANDROID_NDK_r10d+> -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI="armeabi-v7a with NEON" -DEigen3_DIR="<PATH_TO_THE_DIRECTORY_OF_Eigen3Config.cmake>" ..
 cmake --build .
 ```
 
