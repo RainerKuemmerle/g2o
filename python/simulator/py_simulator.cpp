@@ -15,14 +15,14 @@ void declareSimulator(py::module_& m) {
   py::class_<World>(m, "World")
       .def("graph",
            static_cast<g2o::OptimizableGraph& (World::*)()>(&World::graph),
-           py::rv_policy::reference);
+           py::rv_policy::reference_internal);
 
   py::class_<Simulator>(m, "Simulator")
       .def("seed", &Simulator::seed)
-      .def("graph", &Simulator::graph, py::rv_policy::reference)
+      .def("graph", &Simulator::graph, py::rv_policy::reference_internal)
       .def("world",
            static_cast<g2o::World& (Simulator::*)()>(&Simulator::world),
-           py::rv_policy::reference);
+           py::rv_policy::reference_internal);
 
   py::class_<Simulator::Config>(m, "SimulatorConfig")
       .def(py::init<>())
