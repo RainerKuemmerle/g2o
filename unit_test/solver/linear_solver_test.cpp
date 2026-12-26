@@ -197,9 +197,29 @@ TYPED_TEST_P(LS, SolveBlocks) {
   TypeParam::first_type::deallocateBlocks(this->sparse_matrix_, blocks);
 }
 
+TYPED_TEST_P(LS, FailForIndefiniteMatrix) {
+  this->ordering_.setOrdering(*this->linearsolver_);
+
+  g2o::VectorX solution = g2o::VectorX::Zero(this->b_vector_.size());
+  ASSERT_TRUE(this->linearsolver_->solve(this->sparse_matrix_, solution.data(),
+                                         this->b_vector_.data()));
+
+  double& diagonal = (*this->sparse_matrix_.block(0, 0))(0, 0);
+  const double valid_value = diagonal;
+  diagonal = -100.;
+  EXPECT_FALSE(this->linearsolver_->solve(this->sparse_matrix_, solution.data(),
+                                          this->b_vector_.data()));
+
+  // the solver is still usable afterwards
+  diagonal = valid_value;
+  EXPECT_TRUE(this->linearsolver_->solve(this->sparse_matrix_, solution.data(),
+                                         this->b_vector_.data()));
+  EXPECT_TRUE(solution.isApprox(this->x_vector_, 1e-6));
+}
+
 // registering the test suite and all the types to be tested
 REGISTER_TYPED_TEST_SUITE_P(LS, Solve, SolvePattern, SolvePatternOffDiagonal,
-                            SolveBlocks);
+                            SolveBlocks, FailForIndefiniteMatrix);
 
 using LinearSolverTypes = ::testing::Types<
 #ifdef G2O_HAVE_CSPARSE

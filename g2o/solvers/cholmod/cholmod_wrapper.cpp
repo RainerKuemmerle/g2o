@@ -152,7 +152,20 @@ int Cholmod::choleskyNz() const {
 bool Cholmod::factorize() {
   cholmod_factorize(&pImpl_->cholmodSparse, pImpl_->cholmodFactor,
                     &pImpl_->cholmodCommon);
-  return pImpl_->cholmodCommon.status == CHOLMOD_OK;
+  if (pImpl_->cholmodCommon.status != CHOLMOD_OK) return false;
+
+  // The simplicial LDL' factorization of CHOLMOD succeeds for an indefinite
+  // matrix. The matrix is positive definite, iff all elements of D are
+  // positive. D is stored as the first element of each column.
+  const cholmod_factor& factor = *pImpl_->cholmodFactor;
+  if (!factor.is_super && !factor.is_ll) {
+    const int* p = static_cast<const int*>(factor.p);
+    const double* x = static_cast<const double*>(factor.x);
+    for (size_t j = 0; j < factor.n; ++j) {
+      if (!(x[p[j]] > 0.)) return false;  // also handles NaN
+    }
+  }
+  return true;
 }
 
 bool Cholmod::simplifyFactor() {
