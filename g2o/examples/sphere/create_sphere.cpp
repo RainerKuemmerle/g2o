@@ -210,7 +210,6 @@ int create_sphere(int argc, char** argv) {
   for (auto& vertex : vertices) {
     std::vector<double> vertex_estimate;
     vertex->getEstimateData(vertex_estimate);
-    g2o::AbstractGraph output;
     output.vertices().emplace_back(vertexTag, vertex->id(), vertex_estimate);
   }
 
