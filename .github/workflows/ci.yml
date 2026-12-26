@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   python:
-    name: Build g2opy
+    name: Build g2opy and unit tests
     runs-on: ubuntu-latest
     env:
       G2O_CACHE_BUILD: true
@@ -46,7 +46,7 @@ jobs:
       run: |
           echo "number of cores: $(nproc) $(nproc --all)"
           cmake --version
-          cmake -B ${{github.workspace}}/build -DG2O_BUILD_PYTHON=On -DBUILD_SHARED_LIBS=Off -DG2O_BUILD_APPS=Off -DG2O_BUILD_EXAMPLES=Off -DG2O_USE_OPENGL:=Off -DBUILD_UNITTESTS=Off -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake -B ${{github.workspace}}/build -DG2O_BUILD_PYTHON=On -DBUILD_SHARED_LIBS=Off -DG2O_BUILD_APPS=Off -DG2O_BUILD_EXAMPLES=Off -DG2O_USE_OPENGL=Off -DBUILD_UNITTESTS=On -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
     - name: Build Introspection
       shell: bash
@@ -57,10 +57,13 @@ jobs:
           env | sort
 
     - name: Build
-      run: cmake --build ${{github.workspace}}/build -j $(nproc) --target g2opy
+      run: cmake --build ${{github.workspace}}/build -j $(nproc)
 
     - name: Test (pytest)
       run: ${{github.workspace}}/build/pytest_helper.sh
+
+    - name: Test (ctest)
+      run: ctest --test-dir ${{github.workspace}}/build --output-on-failure -j $(nproc)
 
   build:
     name: ${{ matrix.config.name }}
