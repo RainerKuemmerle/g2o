@@ -48,7 +48,7 @@ optimizer.optimize(10)
 You can dynamically create vertices and edges using the Factory pattern:
 
 ```python
-factory = g2opy.Factory()
+factory = g2opy.Factory.instance()
 
 # List all available types
 all_types = factory.known_types()
@@ -61,7 +61,7 @@ edge = factory.construct("EDGE_SE2")  # Creates EdgeSE2
 You can also obtain information about a type:
 
 ```python
-factory = g2opy.Factory()
+factory = g2opy.Factory.instance()
 info = factory.type_info("EDGE_SE2")
 print(f"Dimension: {info.dimension}")
 print(f"Error dimension: {info.error_dimension}")

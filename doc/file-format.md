@@ -65,6 +65,8 @@ A graph comprises above information.
   - "Parameters"
     - [Parameter]
 
+JSON and binary files additionally store the version of the format as `version` next to `graph`. A file without a version is treated as version 0. Loading fails if the version is newer than the version supported by the library.
+
 See [file-format-jsonschema.json](file-format-jsonschema.json) for a Json schema representation of this.
 
 # File formats to support

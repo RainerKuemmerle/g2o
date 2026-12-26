@@ -33,7 +33,7 @@ implementations of state-of-the-art approaches for the specific problems
 
 ## Python and updated memory management
 
-The branch [pymem](https://github.com/RainerKuemmerle/g2o/tree/pymem) contains a python wrapper and switches to smart pointer instead of RAW pointers.
+Version 3.0 uses smart pointers instead of raw pointers and includes [Python bindings](python/README.md). See the [migration guide](doc/migration.md) for updating existing code and the [changelog](CHANGELOG.md) for all the changes.
 It is currently experimental but PRs and improvements are welcome - as always.
 
 ```

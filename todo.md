@@ -6,13 +6,13 @@
 [x] common functions to wrap edge/vertex possible?
 [ ] build only one library instead of multiple?
 [ ] remove dynamic loading of wildcard libs from g2o/g2o_viewer
-[ ] update ID to int64
+[x] update ID to int64
 [x] drop cereal (replace with json directly, drop xml)
 [x] install json on Windows CI
 [x] wrap io_format.h to python
 [x] wrap simulator into library
 [x] add config types for simulation
-[ ] add tests for simulator
+[x] add tests for simulator
 [x] add python wrapper for simulator
 [ ] Add typing for parameters to template?
 [ ] Add fixed size types for pure python problems
