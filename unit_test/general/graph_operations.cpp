@@ -1151,6 +1151,17 @@ TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
   optimizer_->computeInitialGuess();
 }
 
+TEST_F(GeneralGraphOperations, PropagateTwice) {
+  optimizer_->initializeOptimization();
+  g2o::EstimatePropagatorCost cost(*optimizer_);
+  g2o::EstimatePropagator propagator(*optimizer_);
+  propagator.propagate(optimizer_->vertex(0), cost);
+  const auto numVisited = propagator.visited().size();
+  EXPECT_GT(numVisited, 1U);
+  propagator.propagate(optimizer_->vertex(0), cost);
+  EXPECT_THAT(propagator.visited(), SizeIs(numVisited));
+}
+
 TEST(General, AddEdgeWithMissingParameter) {
   auto optimizer = g2o::internal::createOptimizerForTests();
   auto pose = std::make_shared<g2o::VertexSE2>();

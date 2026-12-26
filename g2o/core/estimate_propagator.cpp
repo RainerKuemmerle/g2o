@@ -52,7 +52,7 @@ struct FrontierLevelCmp {
 EstimatePropagator::AdjacencyMapEntry::AdjacencyMapEntry() { reset(); }
 
 void EstimatePropagator::AdjacencyMapEntry::reset() {
-  child_ = nullptr;
+  // child_ is kept, it is the vertex represented by this entry
   parent_.clear();
   edge_ = nullptr;
   distance_ = std::numeric_limits<double>::max();
