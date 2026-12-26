@@ -48,10 +48,9 @@ EdgeSE3Line3D::EdgeSE3Line3D() {
 }
 
 void EdgeSE3Line3D::computeError() {
-  const VertexSE3* se3Vertex = vertexXnRaw<0>();
   const VertexLine3D* lineVertex = vertexXnRaw<1>();
   const Line3D& line = lineVertex->estimate();
-  Line3D localLine = se3Vertex->estimate().inverse() * line;
+  const Line3D localLine = cache_->w2n() * line;
   error_ = localLine.ominus(measurement_);
 }
 
@@ -97,6 +96,10 @@ bool EdgeSE3Line3DDrawAction::operator()(
   auto landmark = std::dynamic_pointer_cast<VertexLine3D>(that->vertex(1));
 
   if (!robot || !landmark) return false;
+  auto offset =
+      std::dynamic_pointer_cast<ParameterSE3Offset>(that->parameter(0));
+  const Isometry3 sensorPose =
+      offset ? robot->estimate() * offset->param() : robot->estimate();
 
   if (lineLength_ && lineWidth_) {
     Line3D line = that->measurement();
@@ -105,8 +108,7 @@ bool EdgeSE3Line3DDrawAction::operator()(
     Vector3 npoint = line.d().cross(line.w());
 
     g2o::opengl::push_matrix();
-    g2o::opengl::mult_matrixd(
-        robot->estimate().matrix().cast<double>().eval().data());
+    g2o::opengl::mult_matrixd(sensorPose.matrix().cast<double>().eval().data());
     g2o::opengl::color3f(static_cast<float>(that->color(0)),
                          static_cast<float>(that->color(1)),
                          static_cast<float>(that->color(2)));
