@@ -131,15 +131,13 @@ TEST(General, ConstantEdgeConstructor) {
 TEST(General, FixedEdgeCreateVertex) {
   Edge3Constant e;
 
-  auto* v1 = e.createVertex(0);
-  auto* v2 = e.createVertex(1);
-  auto* v3 = e.createVertex(2);
+  auto v1 = e.createVertex(0);
+  auto v2 = e.createVertex(1);
+  auto v3 = e.createVertex(2);
+  ASSERT_TRUE(v1 && v2 && v3);
   ASSERT_EQ(typeid(*v1), typeid(g2o::VertexSE2));
   ASSERT_EQ(typeid(*v2), typeid(g2o::VertexSE2));
   ASSERT_EQ(typeid(*v3), typeid(g2o::VertexPointXY));
-  delete v3;
-  delete v2;
-  delete v1;
 
   ASSERT_EQ(nullptr, e.createVertex(-1));
   ASSERT_EQ(nullptr, e.createVertex(3));
@@ -147,10 +145,10 @@ TEST(General, FixedEdgeCreateVertex) {
 
 TEST(General, FixedEdgeCreateVertexNonDefaultCtor) {
   EdgeUnaryCreateVertexTester edge;
-  auto* vertex = edge.createVertex(0, 42, 23);
-  EXPECT_NE(vertex, nullptr);
+  auto vertex = edge.createVertex(0, 42, 23);
+  ASSERT_NE(vertex, nullptr);
   ASSERT_EQ(typeid(*vertex), typeid(VertexNotDefaultCtor));
-  auto* casted_vertex = dynamic_cast<VertexNotDefaultCtor*>(vertex);
+  auto* casted_vertex = dynamic_cast<VertexNotDefaultCtor*>(vertex.get());
   ASSERT_NE(casted_vertex, nullptr);
   EXPECT_TRUE(casted_vertex->estimate().isApprox(g2o::Vector2(42, 23)));
 }

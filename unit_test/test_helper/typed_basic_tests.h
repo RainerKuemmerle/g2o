@@ -86,8 +86,7 @@ struct FixedSizeEdgeBasicTests : public ::testing::Test {
 
     // Initialize the vertices of the edge to a random state
     for (std::size_t i = 0; i < edge_->vertices().size(); ++i) {
-      auto v = std::shared_ptr<g2o::OptimizableGraph::Vertex>(
-          edge_->createVertex(i));
+      auto v = edge_->createVertex(i);
       edge_->vertices()[i] = v;
       v->setId(i);
       initializeNthVertex<EdgeType::kNrOfVertices - 1>(i, *edge_);

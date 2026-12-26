@@ -105,17 +105,17 @@ std::tuple<Args...> createHessianMaps(const std::tuple<Args...>&) {
 }
 
 template <int I, typename EdgeType, typename... CtorArgs>
-std::enable_if_t<I == -1, OptimizableGraph::Vertex*> createNthVertexType(
-    int /*i*/, const EdgeType& /*t*/, CtorArgs... /*args*/) {
+std::enable_if_t<I == -1, std::shared_ptr<OptimizableGraph::Vertex>>
+createNthVertexType(int /*i*/, const EdgeType& /*t*/, CtorArgs... /*args*/) {
   return nullptr;
 }
 
 template <int I, typename EdgeType, typename... CtorArgs>
-std::enable_if_t<I != -1, OptimizableGraph::Vertex*> createNthVertexType(
-    int i, const EdgeType& t, CtorArgs... args) {
+std::enable_if_t<I != -1, std::shared_ptr<OptimizableGraph::Vertex>>
+createNthVertexType(int i, const EdgeType& t, CtorArgs... args) {
   if (i == I) {
     using VertexType = typename EdgeType::template VertexXnType<I>;
-    return new VertexType(args...);
+    return std::make_shared<VertexType>(args...);
   }
   return createNthVertexType<I - 1, EdgeType, CtorArgs...>(i, t, args...);
 }
@@ -218,9 +218,10 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
     vertices_.resize(kNrOfVertices, nullptr);
   }
 
-  //! create an instance of the Nth VertexType
+  //! create an instance of the Nth VertexType, nullptr if i is out of range
   template <typename... CtorArgs>
-  OptimizableGraph::Vertex* createVertex(int i, CtorArgs... args) {
+  std::shared_ptr<OptimizableGraph::Vertex> createVertex(int i,
+                                                         CtorArgs... args) {
     if (i < 0) return nullptr;
     return internal::createNthVertexType<
         sizeof...(VertexTypes) - 1, std::remove_reference_t<decltype(*this)>,
