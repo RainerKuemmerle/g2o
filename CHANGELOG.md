@@ -1,0 +1,35 @@
+# Changelog
+
+The version applies to the C++ libraries, the CMake package, and g2opy.
+
+## 3.0.0 (unreleased)
+
+See the [migration guide](doc/migration.md) when updating from a release of the `master` branch (`20241228_git` or older). The following lists the changes since g2opy 2.3.0.
+
+### Breaking changes
+
+- The IDs of vertices and parameters are 64 bit integers (`HyperGraph::IdType`).
+- `SparseBlockMatrix` cannot be copied. `clone()`, `multiply()` and `symmPermutation()` return a `std::unique_ptr`. `slice()` has been removed.
+- `createVertex()` of an edge returns a `std::shared_ptr`.
+- `setForceStopFlag()` takes a pointer to `std::atomic<bool>`.
+- `HyperDijkstra`, `EstimatePropagator` and the cost functions for propagating an estimate take the graph by reference.
+- `OptimizationAlgorithmDogleg` takes a `std::unique_ptr<Solver>` and throws `std::invalid_argument` if it is not a block solver.
+- `instance()` of `Factory`, `RobustKernelFactory`, `OptimizationAlgorithmFactory` and `HyperGraphActionLibrary` returns a reference. `destroy()` has been removed.
+- The copy operations of `HyperGraph` are deleted.
+
+### Added
+
+- JSON and binary files contain the version of the format. Files without a version can still be loaded.
+- CMake option `G2O_SANITIZE` to build with sanitizers, e.g., `-DG2O_SANITIZE=address,undefined`.
+
+### Changed
+
+- Computing marginals is faster, in particular if only a few blocks are requested.
+
+### Fixed
+
+- Marginals could be wrong for systems having more than 65536 rows.
+- Copying a `SparseBlockMatrix` freed its memory twice.
+- g2opy: `compute_marginals()` raised a `TypeError`.
+- g2opy: `set_force_stop_flag()` had no effect.
+- g2opy: The graph and the world of a simulator were not kept alive.

@@ -49,6 +49,12 @@
     "graph"
   ],
   "properties": {
+    "version": {
+      "title": "Version of the format, 0 if not present",
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
     "graph": {
       "title": "Graph",
       "type": "object",
