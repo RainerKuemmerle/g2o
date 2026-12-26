@@ -105,6 +105,21 @@ if(ANDROID)
   message(STATUS "Cross compiling for Android")
 endif()
 
+# Build with sanitizers, e.g., -DG2O_SANITIZE="address,undefined"
+set(G2O_SANITIZE "" CACHE STRING "Comma separated list of sanitizers to enable (GCC / Clang)")
+if(G2O_SANITIZE)
+  if(MSVC)
+    message(FATAL_ERROR "G2O_SANITIZE is only supported with GCC and Clang")
+  endif()
+  message(STATUS "Enable sanitizers: ${G2O_SANITIZE}")
+  add_compile_options(-fsanitize=${G2O_SANITIZE} -fno-omit-frame-pointer)
+  # CMAKE_*_LINKER_FLAGS instead of add_link_options to support old CMake
+  foreach(_link_type EXE SHARED MODULE)
+    set(CMAKE_${_link_type}_LINKER_FLAGS
+      "${CMAKE_${_link_type}_LINKER_FLAGS} -fsanitize=${G2O_SANITIZE}")
+  endforeach()
+endif()
+
 # For building the CHOLMOD based solvers
 option(G2O_USE_CHOLMOD "Build g2o with CHOLMOD support" ON)
 find_package(CHOLMOD)
