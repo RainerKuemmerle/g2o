@@ -148,9 +148,20 @@ bool HyperGraph::setEdgeVertex(const std::shared_ptr<Edge>& e, int pos,
   return true;
 }
 
-bool HyperGraph::removeVertex(const std::shared_ptr<Vertex>& v) {
+bool HyperGraph::removeVertex(const std::shared_ptr<Vertex>& vertex) {
+  // copy, the argument might refer to an element of an edge we remove
+  const std::shared_ptr<Vertex> v = vertex;
   auto it = vertices_.find(v->id());
-  if (it == vertices_.end()) return false;
+  if (it == vertices_.end() || it->second != v) return false;
+  // remove all edges which are connected to v
+  for (auto e = edges_.begin(); e != edges_.end();) {
+    const auto& edgeVertices = (*e)->vertices();
+    if (std::find(edgeVertices.begin(), edgeVertices.end(), v) !=
+        edgeVertices.end())
+      e = edges_.erase(e);
+    else
+      ++e;
+  }
   vertices_.erase(it);
   return true;
 }

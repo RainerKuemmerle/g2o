@@ -29,6 +29,7 @@
 #include <memory>
 #include <numeric>
 #include <sstream>
+#include <string>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -38,7 +39,9 @@
 #include "unit_test/test_helper/allocate_optimizer.h"
 #include "unit_test/test_helper/eigen_matcher.h"
 
+#include "g2o/config.h"
 #include "g2o/core/eigen_types.h"
+#include "g2o/core/estimate_propagator.h"
 #include "g2o/core/factory.h"
 #include "g2o/core/hyper_dijkstra.h"
 #include "g2o/core/hyper_graph.h"
@@ -49,6 +52,7 @@
 #include "g2o/stuff/string_tools.h"
 #include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
+#include "g2o/types/slam2d/edge_se2_pointxy_offset.h"
 #include "g2o/types/slam2d/vertex_point_xy.h"
 #include "g2o/types/slam2d/vertex_se2.h"
 #include "g2o/types/slam3d/edge_se3_pointxyz.h"
@@ -1104,4 +1108,29 @@ TEST_F(GeneralGraphOperations, HyperDijkstraVisitor) {
   EXPECT_THAT(treeVisitor.visitedIds(), testing::SizeIs(kNumVertices));
   EXPECT_THAT(treeVisitor.visitedIds(),
               testing::UnorderedElementsAreArray(range_helper(kNumVertices)));
+}
+
+TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
+  const std::shared_ptr<g2o::HyperGraph::Vertex> v = optimizer_->vertex(1);
+  const size_t numEdges = optimizer_->edges().size();
+  const auto connected = std::count_if(
+      optimizer_->edges().begin(), optimizer_->edges().end(),
+      [&v](const auto& e) {
+        return std::count(e->vertices().begin(), e->vertices().end(), v) > 0;
+      });
+  ASSERT_GT(connected, 0);
+
+  // a different vertex having the same ID
+  auto other = std::make_shared<g2o::VertexSE2>();
+  other->setId(v->id());
+  EXPECT_FALSE(optimizer_->removeVertex(other));
+  EXPECT_THAT(optimizer_->edges(), SizeIs(numEdges));
+
+  EXPECT_TRUE(optimizer_->removeVertex(v));
+  EXPECT_THAT(optimizer_->edges(), SizeIs(numEdges - connected));
+
+  // the vertex must not be part of the optimization anymore
+  optimizer_->initializeOptimization();
+  EXPECT_THAT(optimizer_->activeVertices(), Not(Contains(v)));
+  optimizer_->computeInitialGuess();
 }
