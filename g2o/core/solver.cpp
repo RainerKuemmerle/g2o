@@ -27,6 +27,7 @@
 #include "g2o/core/solver.h"
 
 #include <cstring>
+#include <utility>
 
 #include "g2o/core/dynamic_aligned_buffer.h"
 
@@ -34,35 +35,27 @@ namespace g2o {
 
 Solver::Solver() = default;
 
-Solver::~Solver() {
-  free_aligned(x_);
-  free_aligned(b_);
-}
+Solver::~Solver() = default;
 
 void Solver::resizeVector(size_t sx) {
   const size_t oldSize = xSize_;
   xSize_ = sx;
   sx += additionalVectorSpace_;  // allocate some additional space if requested
-  if (maxXSize_ < sx) {
-    maxXSize_ = 2 * sx;
-    free_aligned(x_);
-    x_ = allocate_aligned<double>(maxXSize_);
+  if (maxXSize_ >= sx) return;
+
+  maxXSize_ = 2 * sx;
+  auto allocate = [this]() {
+    AlignedVector result(allocate_aligned<double>(maxXSize_));
 #ifndef NDEBUG
-    memset(x_, 0, maxXSize_ * sizeof(double));
+    memset(result.get(), 0, maxXSize_ * sizeof(double));
 #endif
-    if (b_) {  // backup the former b, might still be needed for online
-               // processing
-      memcpy(x_, b_, oldSize * sizeof(double));
-      free_aligned(b_);
-      b_ = allocate_aligned<double>(maxXSize_);
-      std::swap(b_, x_);
-    } else {
-      b_ = allocate_aligned<double>(maxXSize_);
-#ifndef NDEBUG
-      memset(b_, 0, maxXSize_ * sizeof(double));
-#endif
-    }
-  }
+    return result;
+  };
+  x_ = allocate();
+  AlignedVector newB = allocate();
+  // keep the former b, might still be needed for online processing
+  if (b_) memcpy(newB.get(), b_.get(), oldSize * sizeof(double));
+  b_ = std::move(newB);
 }
 
 void Solver::setOptimizer(SparseOptimizer* optimizer) {
