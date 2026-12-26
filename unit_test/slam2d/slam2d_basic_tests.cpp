@@ -29,6 +29,7 @@
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/typed_basic_tests.h"  // IWYU pragma: keep
 
+#include "g2o/core/factory.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_offset.h"
 #include "g2o/types/slam2d/edge_se2_pointxy.h"
@@ -39,6 +40,8 @@
 #include "g2o/types/slam2d/edge_se2_twopointsxy.h"
 #include "g2o/types/slam2d/edge_xy_prior.h"
 #include "g2o/types/slam2d/parameter_se2_offset.h"
+
+G2O_USE_TYPE_GROUP(slam2d);  // NOLINT
 
 using Slam2DIoTypes = ::testing::Types<
     // without parameters

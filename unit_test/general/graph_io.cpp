@@ -38,6 +38,7 @@
 
 #include "g2o/config.h"  // IWYU pragma: keep
 #include "g2o/core/abstract_graph.h"
+#include "g2o/core/factory.h"
 #include "g2o/core/io/io_format.h"
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/sparse_optimizer.h"
@@ -46,6 +47,10 @@
 #include "g2o/types/slam2d/vertex_se2.h"
 
 using namespace testing;  // NOLINT
+
+G2O_USE_TYPE_GROUP(data);    // NOLINT
+G2O_USE_TYPE_GROUP(slam2d);  // NOLINT
+G2O_USE_TYPE_GROUP(slam3d);  // NOLINT
 
 namespace {
 

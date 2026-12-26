@@ -50,7 +50,9 @@
 #include "g2o/types/sba/vertex_se3_expmap.h"
 #include "g2o/types/slam3d/vertex_pointxyz.h"
 
-G2O_USE_TYPE_GROUP(slam3d)
+G2O_USE_TYPE_GROUP(slam3d);  // NOLINT
+G2O_USE_TYPE_GROUP(sba);     // NOLINT
+G2O_USE_TYPE_GROUP(expmap);  // NOLINT
 
 namespace {
 template <int VertexIndex, typename EdgeType>
