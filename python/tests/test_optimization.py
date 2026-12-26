@@ -225,3 +225,23 @@ class TestMarginals:
             assert np.allclose(covariance, covariance.T)
             assert np.all(np.linalg.eigvalsh(covariance) > 0)
             assert np.array_equal(covariance, block_cols[col][row])
+
+
+class TestForceStop:
+    """Test stopping the optimization."""
+
+    def test_force_stop_flag(self, simple_se2_graph):
+        """The flag has to be stored and evaluated by the optimizer."""
+        optimizer = simple_se2_graph
+        assert not optimizer.force_stop_flag()
+        assert not optimizer.terminate()
+
+        optimizer.set_force_stop_flag(True)
+        assert optimizer.force_stop_flag()
+        assert optimizer.terminate()
+        optimizer.initialize_optimization()
+        assert optimizer.optimize(5) == 0
+
+        optimizer.set_force_stop_flag(False)
+        assert not optimizer.force_stop_flag()
+        assert optimizer.optimize(5) > 0
