@@ -1110,6 +1110,22 @@ TEST_F(GeneralGraphOperations, HyperDijkstraVisitor) {
               testing::UnorderedElementsAreArray(range_helper(kNumVertices)));
 }
 
+TEST_F(GeneralGraphOperations, ChangeIdToExistingId) {
+  std::shared_ptr<g2o::HyperGraph::Vertex> v = optimizer_->vertex(0);
+  const size_t numVertices = optimizer_->vertices().size();
+
+  EXPECT_FALSE(optimizer_->changeId(v, 1));
+  EXPECT_EQ(0, v->id());
+  EXPECT_THAT(optimizer_->vertices(), SizeIs(numVertices));
+  EXPECT_EQ(v, optimizer_->vertex(0));
+
+  const int unusedId = 12345;
+  EXPECT_TRUE(optimizer_->changeId(v, unusedId));
+  EXPECT_THAT(optimizer_->vertices(), SizeIs(numVertices));
+  EXPECT_EQ(v, optimizer_->vertex(unusedId));
+  EXPECT_EQ(nullptr, optimizer_->vertex(0));
+}
+
 TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
   const std::shared_ptr<g2o::HyperGraph::Vertex> v = optimizer_->vertex(1);
   const size_t numEdges = optimizer_->edges().size();

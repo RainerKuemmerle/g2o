@@ -290,7 +290,7 @@ class G2O_CORE_API HyperGraph {
   /**
    * changes the id of a vertex already in the graph, and updates the
    bookkeeping
-   @ returns false if the vertex is not in the graph;
+   @ returns false if the vertex is not in the graph or newId is already used;
    */
   virtual bool changeId(std::shared_ptr<Vertex>& v, IdType newId);
 
