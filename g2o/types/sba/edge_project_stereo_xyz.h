@@ -27,6 +27,8 @@
 #ifndef G2O_SBA_EDGEPROJECTSTEREOXYZ_H
 #define G2O_SBA_EDGEPROJECTSTEREOXYZ_H
 
+#include <vector>
+
 #include "g2o/core/base_binary_edge.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/types/sba/g2o_types_sba_api.h"
@@ -56,6 +58,9 @@ class G2O_TYPES_SBA_API EdgeStereoSE3ProjectXYZ
 
   [[nodiscard]] Vector3 cam_project(const Vector3& trans_xyz,
                                     const float& bf) const;
+
+  [[nodiscard]] std::vector<double> additionalValues() const override;
+  bool setAdditionalValues(const std::vector<double>& values) override;
 
   double fx = 1., fy = 1., cx = 0.5, cy = 0.5, bf = 0;
 };

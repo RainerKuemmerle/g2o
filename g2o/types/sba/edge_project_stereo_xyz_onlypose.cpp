@@ -84,4 +84,22 @@ Vector3 EdgeStereoSE3ProjectXYZOnlyPose::cam_project(
   return res;
 }
 
+std::vector<double> EdgeStereoSE3ProjectXYZOnlyPose::additionalValues() const {
+  return {Xw[0], Xw[1], Xw[2], fx, fy, cx, cy, bf};
+}
+
+bool EdgeStereoSE3ProjectXYZOnlyPose::setAdditionalValues(
+    const std::vector<double>& values) {
+  if (values.size() != 8) return false;
+  Xw[0] = values[0];
+  Xw[1] = values[1];
+  Xw[2] = values[2];
+  fx = values[3];
+  fy = values[4];
+  cx = values[5];
+  cy = values[6];
+  bf = values[7];
+  return true;
+}
+
 }  // namespace g2o

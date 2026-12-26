@@ -11,14 +11,14 @@ The following types differ, and none of these cases is guaranteed to report an e
 | Tag | Change |
 | --- | --- |
 | `VERTEX_SE3:EXPMAP`, `EDGE_SE3:EXPMAP` | The pose used to be stored as its inverse. It is now stored as it is, so old files load with **inverted poses**. Invert the estimate or the measurement after loading an old file. |
-| `VERTEX_CAM` | The camera matrix and the baseline are neither loaded nor saved. Call `setKcam()` after loading. |
-| `EDGE_SE3_PROJECT_XYZ:EXPMAP`, `EDGE_SE3_PROJECT_XYZONLYPOSE:EXPMAP`, `EDGE_STEREO_SE3_PROJECT_XYZ:EXPMAP`, `EDGE_STEREO_SE3_PROJECT_XYZONLYPOSE:EXPMAP` | The camera parameters (`fx`, `fy`, `cx`, `cy`, `bf`) and the point `Xw` are neither loaded nor saved. Set them after loading. |
-| `VERTEX_SIM3:EXPMAP`, `EDGE_SIM3:EXPMAP` | Stored as quaternion, translation, and scale instead of the logarithm of the inverse. The focal lengths, principal points and the flag for a fixed scale of the vertex are not stored. Old files cannot be used. |
+| `VERTEX_SIM3:EXPMAP`, `EDGE_SIM3:EXPMAP` | Stored as quaternion, translation, and scale instead of the logarithm of the inverse. Old files cannot be used. |
 | `VERTEX_PLANE`, `EDGE_SE3_PLANE_CALIB` | The color is no longer stored. For the edge it preceded the information matrix, so the information matrix of an old file is read incorrectly. |
 | `EDGE_SE2_SEGMENT2D_POINTLINE` | The number of the point is no longer stored. It preceded the measurement, so old files are read incorrectly. |
 | `VERTEX_LINE2D` | The IDs of the end points are no longer stored. |
 | `EDGE_SE2_LOTSOFXY`, `EDGE_SE3_LOTSOF_XYZ` | The number of elements is stored differently. Old files cannot be used. |
 | `VERTEX3`, `EDGE3`, `PARAMS_STEREOCAMERACALIB` | Not available anymore. |
+
+The parameters of the camera of `VERTEX_CAM` and `EDGE_SE3_PROJECT_XYZ:EXPMAP`, including the stereo and `ONLYPOSE` variants, are loaded from old files. They are missing in files written by version 2.3.0, which load with the default parameters.
 
 In addition to the text format, graphs can be stored as JSON or in a binary format, see [file-format.md](file-format.md):
 
@@ -124,7 +124,7 @@ class VertexCircle : public g2o::BaseVertex<VertexCircle, 3, Eigen::Vector3d> {
 - `BaseVertex` takes the derived class as its first template argument.
 - `oplusImpl()` receives an Eigen map and is not virtual.
 - `setToOriginImpl()` is no longer needed.
-- `read()` and `write()` have been removed. Loading and saving is based on the vector returned by `g2o::TypeTraits`. Specialize it, if you use your own type for an estimate, a measurement, or a parameter.
+- `read()` and `write()` have been removed. Loading and saving is based on the vector returned by `g2o::TypeTraits`. Specialize it, if you use your own type for an estimate, a measurement, or a parameter. Override `additionalValues()` and `setAdditionalValues()` to store further values, e.g., the parameters of a camera.
 - Members are named `estimate_`, `measurement_`, `information_`, and `error_` instead of having a leading underscore.
 
 ## IDs

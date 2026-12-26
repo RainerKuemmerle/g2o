@@ -414,6 +414,12 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
       G2O_WARN("{} could not set estimate", abstract_vertex.tag);
       continue;
     }
+    if (!abstract_vertex.additional_values.empty() &&
+        !vertex->setAdditionalValues(abstract_vertex.additional_values)) {
+      G2O_WARN("{} {} could not set additional values", abstract_vertex.tag,
+               abstract_vertex.id);
+      continue;
+    }
     if (!addVertex(vertex)) {
       G2O_ERROR("Failure adding Vertex {} {}", abstract_vertex.tag,
                 abstract_vertex.id);
@@ -458,6 +464,13 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
     }
     if (!edge->setMeasurementData(abstract_edge.measurement.data())) {
       G2O_WARN("{} could not set measurement", abstract_edge.tag);
+      continue;
+    }
+    if (!abstract_edge.additional_values.empty() &&
+        !edge->setAdditionalValues(abstract_edge.additional_values)) {
+      G2O_WARN(
+          "{} could not set additional values, IDs {}", abstract_edge.tag,
+          strJoin(abstract_edge.ids.begin(), abstract_edge.ids.end(), " "));
       continue;
     }
     MatrixX::MapType information(edge->informationData(), edge->dimension(),
@@ -711,6 +724,7 @@ bool OptimizableGraph::saveVertex(AbstractGraph& abstract_graph,
   std::vector<double> vertex_estimate;
   v->getEstimateData(vertex_estimate);
   abstract_graph.vertices().emplace_back(tag, v->id(), vertex_estimate);
+  abstract_graph.vertices().back().additional_values = v->additionalValues();
   saveUserData(abstract_graph.vertices().back(), v->userData());
   if (v->fixed()) {
     abstract_graph.fixed().push_back(v->id());
@@ -742,6 +756,7 @@ bool OptimizableGraph::saveEdge(AbstractGraph& abstract_graph,
       upper_triangle.push_back(information(r, c));
   abstract_graph.edges().emplace_back(tag, ids, data, upper_triangle,
                                       e->parameterIds(), e->level());
+  abstract_graph.edges().back().additional_values = e->additionalValues();
   saveUserData(abstract_graph.edges().back(), e->userData());
   return true;
 }

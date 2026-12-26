@@ -100,6 +100,8 @@ inline void to_json(nlohmann::json& j,
                     const AbstractGraph::AbstractVertex& vertex) {
   j = nlohmann::json{
       {"tag", vertex.tag}, {"id", vertex.id}, {"estimate", vertex.estimate}};
+  internal::store_if_not_empty(j, "additional_values",
+                               vertex.additional_values);
   internal::store_if_not_empty(j, "data", vertex.data);
 }
 
@@ -108,6 +110,7 @@ inline void from_json(const nlohmann::json& j,
   j.at("tag").get_to(vertex.tag);
   j.at("id").get_to(vertex.id);
   j.at("estimate").get_to(vertex.estimate);
+  internal::get_to_if_exists(j, "additional_values", vertex.additional_values);
   internal::get_to_if_exists(j, "data", vertex.data);
 }
 
@@ -121,6 +124,7 @@ inline void to_json(nlohmann::json& j,
   if (edge.level != 0) {
     j["level"] = edge.level;
   }
+  internal::store_if_not_empty(j, "additional_values", edge.additional_values);
   internal::store_if_not_empty(j, "data", edge.data);
   internal::store_if_not_empty(j, "param_ids", edge.param_ids);
 }
@@ -132,6 +136,7 @@ inline void from_json(const nlohmann::json& j,
   j.at("measurement").get_to(edge.measurement);
   j.at("information").get_to(edge.information);
   internal::get_to_if_exists(j, "level", edge.level);
+  internal::get_to_if_exists(j, "additional_values", edge.additional_values);
   internal::get_to_if_exists(j, "data", edge.data);
   internal::get_to_if_exists(j, "param_ids", edge.param_ids);
 }

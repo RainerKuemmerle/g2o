@@ -24,12 +24,19 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <memory>
+#include <sstream>
+#include <vector>
+
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/evaluate_jacobian.h"
 #include "unit_test/test_helper/random_state.h"
 #include "unit_test/test_helper/typed_basic_tests.h"
 
+#include "g2o/config.h"
 #include "g2o/core/factory.h"
+#include "g2o/core/io/io_format.h"
+#include "g2o/core/sparse_optimizer.h"
 #include "g2o/types/sba/edge_project_p2mc.h"
 #include "g2o/types/sba/edge_project_p2sc.h"
 #include "g2o/types/sba/edge_project_stereo_xyz.h"
@@ -39,6 +46,9 @@
 #include "g2o/types/sba/edge_sba_cam.h"
 #include "g2o/types/sba/edge_sba_scale.h"
 #include "g2o/types/sba/edge_se3_expmap.h"
+#include "g2o/types/sba/vertex_cam.h"
+#include "g2o/types/sba/vertex_se3_expmap.h"
+#include "g2o/types/slam3d/vertex_pointxyz.h"
 
 G2O_USE_TYPE_GROUP(slam3d)
 
@@ -202,5 +212,137 @@ TEST(SBA, EdgeSE3ExpmapJacobianNearPi) {
   EXPECT_NEAR(angle, theta, 1e-4);
   if (angle > 1e-12) {
     EXPECT_NEAR(std::abs(omega.normalized().dot(axis)), 1.0, 1e-6);
+  }
+}
+
+namespace {
+/**
+ * Test fixture for storing values in addition to the estimate and measurement.
+ */
+class SBAAdditionalValuesIO : public testing::TestWithParam<g2o::io::Format> {
+ protected:
+  void SetUp() override {
+    auto point = std::make_shared<g2o::VertexPointXYZ>();
+    point->setId(0);
+    graph_.addVertex(point);
+    auto pose = std::make_shared<g2o::VertexSE3Expmap>();
+    pose->setId(1);
+    graph_.addVertex(pose);
+  }
+
+  //! save the graph and load it again
+  void saveAndLoad() {
+    std::stringstream buffer;
+    ASSERT_TRUE(graph_.save(buffer, GetParam()));
+    ASSERT_TRUE(loaded_.load(buffer, GetParam()));
+  }
+
+  //! add an edge with additional values, save, load, and compare the values
+  template <typename EdgeType>
+  void testEdge(const std::vector<double>& values) {
+    auto edge = std::make_shared<EdgeType>();
+    // The only pose edges are unary edges connected to the pose
+    if (edge->vertices().size() == 1) {
+      edge->setVertex(0, graph_.vertex(1));
+    } else {
+      edge->setVertex(0, graph_.vertex(0));
+      edge->setVertex(1, graph_.vertex(1));
+    }
+    edge->setInformation(EdgeType::InformationType::Identity());
+    ASSERT_TRUE(edge->setAdditionalValues(values));
+    EXPECT_FALSE(edge->setAdditionalValues({1.}));
+    ASSERT_TRUE(graph_.addEdge(edge));
+
+    saveAndLoad();
+    ASSERT_EQ(1, loaded_.edges().size());
+    const auto* loaded =
+        dynamic_cast<const EdgeType*>(loaded_.edges().begin()->get());
+    ASSERT_NE(nullptr, loaded);
+    EXPECT_EQ(values, loaded->additionalValues());
+    EXPECT_EQ(edge->information(), loaded->information());
+  }
+
+  g2o::SparseOptimizer graph_;
+  g2o::SparseOptimizer loaded_;
+};
+}  // namespace
+
+TEST_P(SBAAdditionalValuesIO, EdgeSE3ProjectXYZ) {
+  testEdge<g2o::EdgeSE3ProjectXYZ>({100, 200, 300, 400});
+}
+
+TEST_P(SBAAdditionalValuesIO, EdgeSE3ProjectXYZOnlyPose) {
+  testEdge<g2o::EdgeSE3ProjectXYZOnlyPose>({1, 2, 3, 100, 200, 300, 400});
+}
+
+TEST_P(SBAAdditionalValuesIO, EdgeStereoSE3ProjectXYZ) {
+  testEdge<g2o::EdgeStereoSE3ProjectXYZ>({100, 200, 300, 400, 500});
+}
+
+TEST_P(SBAAdditionalValuesIO, EdgeStereoSE3ProjectXYZOnlyPose) {
+  testEdge<g2o::EdgeStereoSE3ProjectXYZOnlyPose>(
+      {1, 2, 3, 100, 200, 300, 400, 500});
+}
+
+TEST_P(SBAAdditionalValuesIO, VertexCam) {
+  g2o::SBACam cam(g2o::Quaternion::Identity(), g2o::Vector3(1, 2, 3));
+  cam.setKcam(100, 200, 300, 400, 0.5);
+  auto vertex = std::make_shared<g2o::VertexCam>();
+  vertex->setId(2);
+  vertex->setEstimate(cam);
+  graph_.addVertex(vertex);
+
+  // save() only considers vertices which are connected by an edge
+  g2o::HyperGraph::VertexSet vertices = {vertex};
+  std::stringstream buffer;
+  ASSERT_TRUE(graph_.saveSubset(buffer, vertices, GetParam()));
+  ASSERT_TRUE(loaded_.load(buffer, GetParam()));
+  const auto loaded =
+      std::dynamic_pointer_cast<g2o::VertexCam>(loaded_.vertex(2));
+  ASSERT_NE(nullptr, loaded);
+  EXPECT_TRUE(cam.Kcam.isApprox(loaded->estimate().Kcam));
+  EXPECT_DOUBLE_EQ(cam.baseline, loaded->estimate().baseline);
+  EXPECT_TRUE(cam.translation().isApprox(loaded->estimate().translation()));
+  EXPECT_TRUE(cam.w2i.isApprox(loaded->estimate().w2i));
+}
+
+static const auto kFileFormats =
+    testing::Values(g2o::io::Format::kG2O
+#ifdef G2O_HAVE_JSON
+                    ,
+                    g2o::io::Format::kJson, g2o::io::Format::kBinary
+#endif
+    );
+INSTANTIATE_TEST_SUITE_P(SBA, SBAAdditionalValuesIO, kFileFormats);
+
+TEST(SBA, LoadCameraParametersOfOlderVersions) {
+  // Version 2.3 did not store the parameters of the camera
+  std::stringstream buffer(
+      "VERTEX_TRACKXYZ 0 0 0 1\n"
+      "VERTEX_SE3:EXPMAP 1 0 0 0 0 0 0 1\n"
+      "VERTEX_CAM 2 1 2 3 0 0 0 1 100 200 300 400 0.5\n"
+      "VERTEX_CAM 3 1 2 3 0 0 0 1\n"
+      "EDGE_SE3_PROJECT_XYZ:EXPMAP 0 1 5 6 1 0 1 100 200 300 400\n"
+      "EDGE_SE3_PROJECT_XYZ:EXPMAP 0 1 7 8 1 0 1\n"
+      "EDGE_SE3_PROJECT_XYZ:EXPMAP 0 1 9 10 1 0 1 100 200\n");
+  g2o::SparseOptimizer graph;
+  ASSERT_TRUE(graph.load(buffer));
+
+  const auto cam = std::dynamic_pointer_cast<g2o::VertexCam>(graph.vertex(2));
+  ASSERT_NE(nullptr, cam);
+  EXPECT_EQ(std::vector<double>({100, 200, 300, 400, 0.5}),
+            cam->additionalValues());
+  EXPECT_NE(nullptr, graph.vertex(3));
+
+  // The edge with incomplete parameters is not loaded
+  ASSERT_EQ(2, graph.edges().size());
+  for (const auto& it : graph.edges()) {
+    const auto* edge = dynamic_cast<const g2o::EdgeSE3ProjectXYZ*>(it.get());
+    ASSERT_NE(nullptr, edge);
+    const std::vector<double> expected =
+        edge->measurement()(0) == 5.
+            ? std::vector<double>{100, 200, 300, 400}
+            : g2o::EdgeSE3ProjectXYZ().additionalValues();
+    EXPECT_EQ(expected, edge->additionalValues());
   }
 }

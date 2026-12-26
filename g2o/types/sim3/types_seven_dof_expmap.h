@@ -27,6 +27,8 @@
 #ifndef G2O_SEVEN_DOF_EXPMAP_TYPES
 #define G2O_SEVEN_DOF_EXPMAP_TYPES
 
+#include <vector>
+
 #include "g2o/core/base_binary_edge.h"
 #include "g2o/core/base_vertex.h"
 #include "g2o/core/eigen_types.h"
@@ -59,6 +61,10 @@ class G2O_TYPES_SIM3_API VertexSim3Expmap
   [[nodiscard]] Vector2 cam_map2(const Vector2& v) const;
 
   bool _fix_scale;
+
+  //! focal length and principle point of both cameras, fix scale (0 or 1)
+  [[nodiscard]] std::vector<double> additionalValues() const override;
+  bool setAdditionalValues(const std::vector<double>& values) override;
 
  protected:
 };

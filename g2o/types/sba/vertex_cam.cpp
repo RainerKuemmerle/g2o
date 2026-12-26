@@ -46,53 +46,17 @@ void VertexCam::oplusImpl(const VectorX::MapType& update) {
   estimate_.setDr();
 }
 
-// bool VertexCam::read(std::istream& is) {
-//   // first the position and orientation (vector3 and quaternion)
-//   Vector3 t;
-//   internal::readVector(is, t);
-//   Quaternion r;
-//   internal::readVector(is, r.coeffs());
-//   r.normalize();  // recover nummeric precision
+std::vector<double> VertexCam::additionalValues() const {
+  const Matrix3& K = estimate().Kcam;
+  return {K(0, 0), K(1, 1), K(0, 2), K(1, 2), estimate().baseline};
+}
 
-//   // form the camera object
-//   SBACam cam(r, t);
-
-//   // now fx, fy, cx, cy, baseline
-//   double fx;
-
-//   // try to read one value
-//   is >> fx;
-//   if (is.good()) {
-//     double fy;
-//     double cx;
-//     double cy;
-//     double tx;
-//     is >> fy >> cx >> cy >> tx;
-//     cam.setKcam(fx, fy, cx, cy, tx);
-//   } else {
-//     is.clear();
-//     G2O_WARN("cam not defined, using defaults");
-//     cam.setKcam(300, 300, 320, 320, cst(0.1));
-//   }
-
-//   setEstimate(cam);
-//   return true;
-// }
-
-// bool VertexCam::write(std::ostream& os) const {
-//   const SBACam& cam = estimate();
-
-//   // first the position and orientation (vector3 and quaternion)
-//   internal::writeVector(os, cam.translation());
-//   internal::writeVector(os, cam.rotation().coeffs());
-
-//   // now fx, fy, cx, cy, baseline
-//   os << cam.Kcam(0, 0) << " ";
-//   os << cam.Kcam(1, 1) << " ";
-//   os << cam.Kcam(0, 2) << " ";
-//   os << cam.Kcam(1, 2) << " ";
-//   os << cam.baseline << " ";
-//   return os.good();
-// }
+bool VertexCam::setAdditionalValues(const std::vector<double>& values) {
+  if (values.size() != 5) return false;
+  SBACam cam = estimate();
+  cam.setKcam(values[0], values[1], values[2], values[3], values[4]);
+  setEstimate(cam);
+  return true;
+}
 
 }  // namespace g2o

@@ -68,6 +68,22 @@ void VertexSim3Expmap::oplusImpl(const VectorX::MapType& update) {
   setEstimate(s * estimate());
 }
 
+std::vector<double> VertexSim3Expmap::additionalValues() const {
+  return {_focal_length1[0],    _focal_length1[1],    _principle_point1[0],
+          _principle_point1[1], _focal_length2[0],    _focal_length2[1],
+          _principle_point2[0], _principle_point2[1], _fix_scale ? 1. : 0.};
+}
+
+bool VertexSim3Expmap::setAdditionalValues(const std::vector<double>& values) {
+  if (values.size() != 9) return false;
+  _focal_length1 = Vector2(values[0], values[1]);
+  _principle_point1 = Vector2(values[2], values[3]);
+  _focal_length2 = Vector2(values[4], values[5]);
+  _principle_point2 = Vector2(values[6], values[7]);
+  _fix_scale = values[8] != 0.;
+  return true;
+}
+
 Vector2 VertexSim3Expmap::cam_map1(const Vector2& v) const {
   Vector2 res;
   res[0] = v[0] * _focal_length1[0] + _principle_point1[0];
