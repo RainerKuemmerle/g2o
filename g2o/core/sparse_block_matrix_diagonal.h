@@ -27,6 +27,7 @@
 #ifndef G2O_SPARSE_BLOCK_MATRIX_DIAGONAL_H
 #define G2O_SPARSE_BLOCK_MATRIX_DIAGONAL_H
 
+#include <cassert>
 #include <vector>
 
 #include "Eigen/Core"
@@ -82,12 +83,9 @@ class SparseBlockMatrixDiagonal {
     return blockIndices_;
   }
 
-  void multiply(double*& dest, const double* src) const {
-    int destSize = cols();
-    if (!dest) {
-      dest = new double[destSize];
-      memset(dest, 0, destSize * sizeof(double));
-    }
+  void multiply(double* dest, const double* src) const {
+    assert(dest && "Target destination is NULL");
+    const int destSize = cols();
 
     // map the memory by Eigen
     Eigen::Map<VectorX> destVec(dest, destSize);
