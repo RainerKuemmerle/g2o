@@ -38,6 +38,7 @@ void EdgeLine2D::computeError() {
   const VertexLine2D* v2 = vertexXnRaw<1>();
   for (int i = 0; i < 2; ++i)
     error_[i] = (v2->estimate()[i] - v1->estimate()[i]) - measurement_[i];
+  error_[0] = normalize_theta(error_[0]);
 }
 
 bool EdgeLine2D::setMeasurementFromState() {
