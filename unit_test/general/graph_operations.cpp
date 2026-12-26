@@ -1150,3 +1150,20 @@ TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
   EXPECT_THAT(optimizer_->activeVertices(), Not(Contains(v)));
   optimizer_->computeInitialGuess();
 }
+
+TEST(General, AddEdgeWithMissingParameter) {
+  auto optimizer = g2o::internal::createOptimizerForTests();
+  auto pose = std::make_shared<g2o::VertexSE2>();
+  pose->setId(0);
+  auto point = std::make_shared<g2o::VertexPointXY>();
+  point->setId(1);
+  ASSERT_TRUE(optimizer->addVertex(pose));
+  ASSERT_TRUE(optimizer->addVertex(point));
+
+  auto e = std::make_shared<g2o::EdgeSE2PointXYOffset>();
+  e->setVertex(0, pose);
+  e->setVertex(1, point);
+  e->setParameterId(0, 42);
+  EXPECT_FALSE(optimizer->addEdge(e));
+  EXPECT_THAT(optimizer->edges(), IsEmpty());
+}
