@@ -27,8 +27,6 @@
 #ifndef SPARSE_OPTIMIZER_TERMINATE_ACTION_H
 #define SPARSE_OPTIMIZER_TERMINATE_ACTION_H
 
-#include <atomic>
-
 #include "g2o/core/g2o_core_api.h"
 #include "g2o/core/hyper_graph_action.h"
 
@@ -61,7 +59,6 @@ class G2O_CORE_API SparseOptimizerTerminateAction : public HyperGraphAction {
  protected:
   double gainThreshold_;
   double lastChi_{0};
-  std::atomic<bool> auxTerminateFlag_{false};
   int maxIterations_;
 
   void setOptimizerStopFlag(const SparseOptimizer* optimizer, bool stop);

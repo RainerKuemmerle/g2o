@@ -202,9 +202,17 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
   void setForceStopFlag(std::atomic<bool>* flag);
   std::atomic<bool>* forceStopFlag() const { return forceStopFlag_; };
 
-  //! if external stop flag is given, return its state. False otherwise
+  /**
+   * request to stop or to continue iterating, e.g., from within an action. Sets
+   * the external flag, if given. Otherwise, a flag owned by the optimizer is
+   * set, which is reset when calling optimize().
+   */
+  void setForceStop(bool stop);
+
+  //! return the state of the external stop flag, if given. Otherwise, whether
+  //! stopping was requested by setForceStop().
   bool terminate() const {
-    return forceStopFlag_ ? forceStopFlag_->load() : false;
+    return forceStopFlag_ ? forceStopFlag_->load() : internalStopFlag_.load();
   }
 
   //! the index mapping of the vertices
@@ -314,6 +322,7 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
 
  protected:
   std::atomic<bool>* forceStopFlag_{nullptr};
+  std::atomic<bool> internalStopFlag_{false};
   bool verbose_{false};
 
   VertexContainerRaw ivMap_;

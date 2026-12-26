@@ -484,6 +484,7 @@ int SparseOptimizer::optimize(int iterations, bool online) {
     return -1;
   }
 
+  internalStopFlag_ = false;  // a former request does not affect this run
   int cjIterations = 0;
   double cumTime = 0;
   bool ok = true;
@@ -704,6 +705,13 @@ bool SparseOptimizer::computeMarginals(SparseBlockMatrix<MatrixX>& spinv,
 
 void SparseOptimizer::setForceStopFlag(std::atomic<bool>* flag) {
   forceStopFlag_ = flag;
+}
+
+void SparseOptimizer::setForceStop(bool stop) {
+  if (forceStopFlag_)
+    *forceStopFlag_ = stop;
+  else
+    internalStopFlag_ = stop;
 }
 
 bool SparseOptimizer::removeVertex(
