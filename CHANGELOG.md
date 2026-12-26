@@ -51,6 +51,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Simulator: `Simulator3D` ignored the seed for some random numbers, moved by an uninitialized translation when turning at the border, and `sampleGaussian()` mixed values of different generators.
 - `StructureOnlySolver` accessed invalid memory for edges with more than two vertices.
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
+- `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
