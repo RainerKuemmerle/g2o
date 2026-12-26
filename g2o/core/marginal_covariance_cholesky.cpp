@@ -29,6 +29,9 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 #include "Eigen/Core"
 
@@ -36,14 +39,6 @@
 #include "g2o/core/sparse_block_matrix.h"
 
 namespace g2o {
-
-struct MatrixElem {
-  int r, c;
-  MatrixElem(int r_, int c_) : r(r_), c(c_) {}
-  bool operator<(const MatrixElem& other) const {
-    return c > other.c || (c == other.c && r > other.r);
-  }
-};
 
 void MarginalCovarianceCholesky::setCholeskyFactor(int n, int* Lp, int* Li,
                                                    double* Lx, int* permInv) {
@@ -59,90 +54,181 @@ void MarginalCovarianceCholesky::setCholeskyFactor(int n, int* Lp, int* Li,
     const int& sc = Ap_[r];  // L is lower triangular, thus the first elem in
                              // the column is the diagonal entry
     assert(r == Ai_[sc] && "Error in CCS storage of L");
+    assert(std::is_sorted(Ai_ + sc, Ai_ + Ap_[r + 1]) &&
+           "Row indices of L are not sorted");
     diag_[r] = 1.0 / Ax_[sc];
   }
 }
 
-double MarginalCovarianceCholesky::computeEntry(int r, int c)  // NOLINT
-{
-  assert(r <= c);
-  const int idx = computeIndex(r, c);
+int MarginalCovarianceCholesky::findInFactor(int r, int c) const {
+  assert(r >= c);
+  const int* begin = Ai_;
+  const int* end = begin + Ap_[c + 1];
+  const int* it = std::lower_bound(begin + Ap_[c], end, r);
+  return it != end && *it == r ? static_cast<int>(it - begin) : -1;
+}
 
-  const auto foundIt = map_.find(idx);
-  if (foundIt != map_.end()) {
-    return foundIt->second;
+void MarginalCovarianceCholesky::computeElements(
+    std::vector<Element>& elements) const {
+  if (elements.empty()) return;
+
+  // Exploit the symmetry: r >= c, as in L
+  for (auto& elem : elements) {
+    if (elem.r < elem.c) std::swap(elem.r, elem.c);
+  }
+  std::sort(elements.begin(), elements.end(),
+            [](const Element& a, const Element& b) {
+              return std::tie(a.c, a.r) < std::tie(b.c, b.r);
+            });
+
+  auto columnSize = [this](int col) { return Ap_[col + 1] - Ap_[col]; };
+
+  // The elements outside of the pattern can only be computed by solving
+  const auto firstOutside = std::stable_partition(
+      elements.begin(), elements.end(), [this](const Element& elem) {
+        return findInFactor(elem.r, elem.c) >= 0;
+      });
+  std::vector<Element> outside(firstOutside, elements.end());
+  elements.erase(firstOutside, elements.end());
+  computeBySolving(outside);
+  if (elements.empty()) return;
+
+  // An element of the inverse in column c of the pattern depends on the columns
+  // on the path from c to the root of the elimination tree.
+  std::vector<char> required(n_, 0);
+  double costPattern = 0;
+  for (const auto& elem : elements) {
+    for (int k = elem.c; k >= 0 && !required[k]; k = parent(k)) {
+      required[k] = 1;
+      for (int p = Ap_[k] + 1; p < Ap_[k + 1]; ++p)
+        costPattern += columnSize(Ai_[p]);
+    }
+  }
+  // Solving visits the path to the root twice for each of the columns
+  std::vector<double> pathCost(n_, 0.);
+  for (int k = n_ - 1; k >= 0; --k) {
+    if (!required[k]) continue;
+    const int next = parent(k);
+    pathCost[k] = columnSize(k) + (next >= 0 ? pathCost[next] : 0.);
+  }
+  double costSolving = 0;
+  int previousColumn = -1;
+  for (const auto& elem : elements) {
+    if (elem.c == previousColumn) continue;
+    previousColumn = elem.c;
+    costSolving += 2 * pathCost[elem.c];
   }
 
-  // compute the summation over column r
-  double s = 0.;
-  const int& sc = Ap_[r];
-  const int& ec = Ap_[r + 1];
-  // sum over row r while skipping the element on the diagonal
-  for (int j = sc + 1; j < ec; ++j) {
-    const int& rr = Ai_[j];
-    const double val =
-        rr < c ? computeEntry(rr, c) : computeEntry(c, rr);  // NOLINT
-    s += val * Ax_[j];
+  if (costSolving < costPattern)
+    computeBySolving(elements);
+  else
+    computeOnPattern(elements, required);
+}
+
+void MarginalCovarianceCholesky::computeOnPattern(
+    const std::vector<Element>& elements,
+    const std::vector<char>& requiredColumns) const {
+  // the inverse, same storage as L
+  std::vector<double> inverse(Ap_[n_]);
+  std::vector<int> position(n_, -1);  // row -> index in the current column
+  std::vector<double> sum;            // inverse * L for the current column
+
+  for (int col = n_ - 1; col >= 0; --col) {
+    if (!requiredColumns[col]) continue;
+    const int begin = Ap_[col] + 1;  // skip the diagonal
+    const int size = Ap_[col + 1] - begin;
+    const int* rows = Ai_ + begin;
+    const double* l = Ax_ + begin;
+
+    for (int i = 0; i < size; ++i) position[rows[i]] = i;
+    sum.assign(size, 0.);
+    // The rows of this column are a subset of the rows in column rows[i],
+    // hence all the elements we need have been computed already.
+    for (int i = 0; i < size; ++i) {
+      const int k = rows[i];
+      sum[i] += inverse[Ap_[k]] * l[i];
+      for (int p = Ap_[k] + 1; p < Ap_[k + 1]; ++p) {
+        const int j = position[Ai_[p]];
+        if (j < 0) continue;
+        sum[j] += inverse[p] * l[i];
+        sum[i] += inverse[p] * l[j];
+      }
+    }
+    double diagSum = 0.;
+    for (int i = 0; i < size; ++i) {
+      const double value = -sum[i] * diag_[col];
+      inverse[begin + i] = value;
+      diagSum += value * l[i];
+      position[rows[i]] = -1;
+    }
+    inverse[Ap_[col]] = diag_[col] * (diag_[col] - diagSum);
   }
 
-  double result;
-  if (r == c) {
-    const double& diagElem = diag_[r];
-    result = diagElem * (diagElem - s);
-  } else {
-    result = -s * diag_[r];
+  for (const auto& elem : elements)
+    *elem.value = inverse[findInFactor(elem.r, elem.c)];
+}
+
+void MarginalCovarianceCholesky::computeBySolving(
+    const std::vector<Element>& elements) const {
+  if (elements.empty()) return;
+
+  // Solve L L^T z = e_c. Only the elements on the path from c to the root are
+  // non-zero for y = L^T z and to obtain z_r we need the path from r.
+  std::vector<double> y(n_, 0.);
+  std::vector<double> z(n_, 0.);
+  std::vector<int> computedFor(n_, -1);  // column for which z is valid
+  std::vector<int> path;
+
+  for (auto it = elements.begin(); it != elements.end();) {
+    const int col = it->c;
+
+    y[col] = 1.;
+    for (int k = col; k >= 0; k = parent(k)) {
+      y[k] *= diag_[k];
+      for (int p = Ap_[k] + 1; p < Ap_[k + 1]; ++p) y[Ai_[p]] -= Ax_[p] * y[k];
+    }
+
+    for (; it != elements.end() && it->c == col; ++it) {
+      path.clear();
+      for (int k = it->r; k >= 0 && computedFor[k] != col; k = parent(k))
+        path.push_back(k);
+      for (auto k = path.rbegin(); k != path.rend(); ++k) {
+        double value = y[*k];
+        for (int p = Ap_[*k] + 1; p < Ap_[*k + 1]; ++p)
+          value -= Ax_[p] * z[Ai_[p]];
+        z[*k] = value * diag_[*k];
+        computedFor[*k] = col;
+      }
+      *it->value = z[it->r];
+    }
+
+    for (int k = col; k >= 0; k = parent(k)) y[k] = 0.;
   }
-  map_[idx] = result;
-  return result;
 }
 
 void MarginalCovarianceCholesky::computeCovariance(
     double** covBlocks, const std::vector<int>& blockIndices) {
-  map_.clear();
+  std::vector<Element> elements;
   int base = 0;
-  std::vector<MatrixElem> elemsToCompute;
-  for (const int nbase : blockIndices) {
-    const int vdim = nbase - base;
+  for (size_t i = 0; i < blockIndices.size(); ++i) {
+    const int vdim = blockIndices[i] - base;
+    // the block is symmetric, compute the upper triangle
     for (int rr = 0; rr < vdim; ++rr)
-      for (int cc = rr; cc < vdim; ++cc) {
-        int r = perm_ ? perm_[rr + base] : rr + base;  // apply permutation
-        int c = perm_ ? perm_[cc + base] : cc + base;
-        if (r > c)  // make sure it's still upper triangular after applying the
-                    // permutation
-          std::swap(r, c);
-        elemsToCompute.emplace_back(r, c);
-      }
-    base = nbase;
+      for (int cc = rr; cc < vdim; ++cc)
+        elements.push_back({permuted(rr + base), permuted(cc + base),
+                            &covBlocks[i][(rr * vdim) + cc]});
+    base = blockIndices[i];
   }
 
-  // sort the elems to reduce the recursive calls
-  std::sort(elemsToCompute.begin(), elemsToCompute.end());
+  computeElements(elements);
 
-  // compute the inverse elements we need
-  for (auto& me : elemsToCompute) {
-    computeEntry(me.r, me.c);
-  }
-
-  // set the marginal covariance for the vertices, by writing to the blocks
-  // memory
   base = 0;
   for (size_t i = 0; i < blockIndices.size(); ++i) {
-    const int nbase = blockIndices[i];
-    const int vdim = nbase - base;
-    double* cov = covBlocks[i];
+    const int vdim = blockIndices[i] - base;
     for (int rr = 0; rr < vdim; ++rr)
-      for (int cc = rr; cc < vdim; ++cc) {
-        int r = perm_ ? perm_[rr + base] : rr + base;  // apply permutation
-        int c = perm_ ? perm_[cc + base] : cc + base;
-        if (r > c)  // upper triangle
-          std::swap(r, c);
-        const int idx = computeIndex(r, c);
-        const auto foundIt = map_.find(idx);
-        assert(foundIt != map_.end());
-        cov[(rr * vdim) + cc] = foundIt->second;
-        if (rr != cc) cov[(cc * vdim) + rr] = foundIt->second;
-      }
-    base = nbase;
+      for (int cc = rr + 1; cc < vdim; ++cc)
+        covBlocks[i][(cc * vdim) + rr] = covBlocks[i][(rr * vdim) + cc];
+    base = blockIndices[i];
   }
 }
 
@@ -153,62 +239,25 @@ void MarginalCovarianceCholesky::computeCovariance(
   spinv = SparseBlockMatrix<MatrixX>(
       rowBlockIndices.data(), rowBlockIndices.data(), rowBlockIndices.size(),
       rowBlockIndices.size());
-  map_.clear();
-  std::vector<MatrixElem> elemsToCompute;
-  for (const auto& blockIndex : blockIndices) {
-    const int blockRow = blockIndex.first;
-    const int blockCol = blockIndex.second;
+  std::vector<Element> elements;
+  for (const auto& [blockRow, blockCol] : blockIndices) {
     assert(blockRow >= 0);
-    assert(blockRow < (int)rowBlockIndices.size());
+    assert(blockRow < static_cast<int>(rowBlockIndices.size()));
     assert(blockCol >= 0);
-    assert(blockCol < (int)rowBlockIndices.size());
+    assert(blockCol < static_cast<int>(rowBlockIndices.size()));
 
     const int rowBase = spinv.rowBaseOfBlock(blockRow);
     const int colBase = spinv.colBaseOfBlock(blockCol);
 
     MatrixX* block = spinv.block(blockRow, blockCol, true);
     assert(block);
-    for (int iRow = 0; iRow < block->rows(); ++iRow)
-      for (int iCol = 0; iCol < block->cols(); ++iCol) {
-        const int rr = rowBase + iRow;
-        const int cc = colBase + iCol;
-        int r = perm_ ? perm_[rr] : rr;  // apply permutation
-        int c = perm_ ? perm_[cc] : cc;
-        if (r > c) std::swap(r, c);
-        elemsToCompute.emplace_back(r, c);
-      }
+    for (int iCol = 0; iCol < block->cols(); ++iCol)
+      for (int iRow = 0; iRow < block->rows(); ++iRow)
+        elements.push_back({permuted(rowBase + iRow), permuted(colBase + iCol),
+                            &(*block)(iRow, iCol)});
   }
 
-  // sort the elems to reduce the number of recursive calls
-  sort(elemsToCompute.begin(), elemsToCompute.end());
-
-  // compute the inverse elements we need
-  for (auto& me : elemsToCompute) {
-    computeEntry(me.r, me.c);
-  }
-
-  // set the marginal covariance
-  for (const auto& blockIndex : blockIndices) {
-    const int blockRow = blockIndex.first;
-    const int blockCol = blockIndex.second;
-    const int rowBase = spinv.rowBaseOfBlock(blockRow);
-    const int colBase = spinv.colBaseOfBlock(blockCol);
-
-    MatrixX* block = spinv.block(blockRow, blockCol);
-    assert(block);
-    for (int iRow = 0; iRow < block->rows(); ++iRow)
-      for (int iCol = 0; iCol < block->cols(); ++iCol) {
-        const int rr = rowBase + iRow;
-        const int cc = colBase + iCol;
-        int r = perm_ ? perm_[rr] : rr;  // apply permutation
-        int c = perm_ ? perm_[cc] : cc;
-        if (r > c) std::swap(r, c);
-        const int idx = computeIndex(r, c);
-        const auto foundIt = map_.find(idx);
-        assert(foundIt != map_.end());
-        (*block)(iRow, iCol) = foundIt->second;
-      }
-  }
+  computeElements(elements);
 }
 
 }  // namespace g2o
