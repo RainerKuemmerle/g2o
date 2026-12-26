@@ -117,13 +117,9 @@ class SparseBlockMatrixCCS {
     return colBlockIndices_;
   }
 
-  void rightMultiply(double*& dest, const double* src) const {
-    int destSize = cols();
-
-    if (!dest) {
-      dest = new double[destSize];
-      memset(dest, 0, destSize * sizeof(double));
-    }
+  void rightMultiply(double* dest, const double* src) const {
+    assert(dest && "Target destination is NULL");
+    const int destSize = cols();
 
     // map the memory by Eigen
     Eigen::Map<VectorX> destVec(dest, destSize);

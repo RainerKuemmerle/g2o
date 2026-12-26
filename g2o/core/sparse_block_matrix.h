@@ -145,7 +145,7 @@ class SparseBlockMatrix {
   [[nodiscard]] size_t nonZeroBlocks() const;
 
   //! deep copy of a sparse-block-matrix;
-  SparseBlockMatrix* clone() const;
+  [[nodiscard]] std::unique_ptr<SparseBlockMatrix> clone() const;
 
   //! transposes a block matrix, The transposed type should match the argument
   //! false on failure
@@ -159,23 +159,35 @@ class SparseBlockMatrix {
   bool add(SparseBlockMatrix<MatrixType>& dest) const;
   std::unique_ptr<SparseBlockMatrix<MatrixType>> added() const;
 
-  //! dest = (*this) *  M
+  /**
+   * dest += (*this) * M
+   * @returns false if the block layout of the matrices does not match
+   */
   template <class MatrixResultType, class MatrixFactorType>
-  bool multiply(SparseBlockMatrix<MatrixResultType>*& dest,
-                const SparseBlockMatrix<MatrixFactorType>* M) const;
-
-  //! dest = (*this) *  src
-  void multiply(double*& dest, const double* src) const;
+  bool multiply(SparseBlockMatrix<MatrixResultType>& dest,
+                const SparseBlockMatrix<MatrixFactorType>& M) const;
 
   /**
-   * compute dest = (*this) *  src
-   * However, assuming that this is a symmetric matrix where only the upper
-   * triangle is stored
+   * compute (*this) * M
+   * @returns the result, nullptr if the block layout of the matrices does not
+   * match
    */
-  void multiplySymmetricUpperTriangle(double*& dest, const double* src) const;
+  template <class MatrixResultType = MatrixType, class MatrixFactorType>
+  [[nodiscard]] std::unique_ptr<SparseBlockMatrix<MatrixResultType>> multiply(
+      const SparseBlockMatrix<MatrixFactorType>& M) const;
 
-  //! dest = M * (*this)
-  void rightMultiply(double*& dest, const double* src) const;
+  //! dest += (*this) *  src, dest has to provide space for rows() elements
+  void multiply(double* dest, const double* src) const;
+
+  /**
+   * compute dest += (*this) *  src
+   * However, assuming that this is a symmetric matrix where only the upper
+   * triangle is stored. dest has to provide space for rows() elements.
+   */
+  void multiplySymmetricUpperTriangle(double* dest, const double* src) const;
+
+  //! dest += (*this)^T * src, dest has to provide space for cols() elements
+  void rightMultiply(double* dest, const double* src) const;
 
   //! *this *= a
   void scale(double a);
@@ -183,9 +195,14 @@ class SparseBlockMatrix {
   /**
    * writes in dest a block permutaton specified by pinv.
    * @param pinv: array such that new_block[i] = old_block[pinv[i]]
+   * @returns false if the block layout of dest does not match the permutation
    */
-  bool symmPermutation(SparseBlockMatrix<MatrixType>*& dest, const int* pinv,
+  bool symmPermutation(SparseBlockMatrix<MatrixType>& dest, const int* pinv,
                        bool onlyUpper = false) const;
+
+  //! same as above but returning the permuted matrix
+  [[nodiscard]] std::unique_ptr<SparseBlockMatrix> symmPermutation(
+      const int* pinv, bool onlyUpper = false) const;
 
   /**
    * fill the CCS arrays of a matrix, arrays have to be allocated beforehand
@@ -263,6 +280,9 @@ class SparseBlockMatrix {
   void transpose_internal(SparseBlockMatrix<MatrixTransposedType>& dest) const;
 
   void add_internal(SparseBlockMatrix<MatrixType>& dest) const;
+
+  //! block layout (row and column) after applying the permutation
+  std::vector<int> permutedBlockIndices(const int* pinv) const;
 };
 
 template <class MatrixType>
@@ -311,7 +331,8 @@ SparseBlockMatrix<MatrixType>::block(int r, int c) const {
 }
 
 template <class MatrixType>
-SparseBlockMatrix<MatrixType>* SparseBlockMatrix<MatrixType>::clone() const {
+std::unique_ptr<SparseBlockMatrix<MatrixType>>
+SparseBlockMatrix<MatrixType>::clone() const {
   auto ret = std::make_unique<SparseBlockMatrix>(
       rowBlockIndices_.data(), colBlockIndices_.data(), rowBlockIndices_.size(),
       colBlockIndices_.size());
@@ -321,7 +342,7 @@ SparseBlockMatrix<MatrixType>* SparseBlockMatrix<MatrixType>::clone() const {
                                  std::make_unique<SparseMatrixBlock>(*block));
     }
   }
-  return ret.release();
+  return ret;
 }
 
 template <class MatrixType>
@@ -410,20 +431,14 @@ SparseBlockMatrix<MatrixType>::added() const {
 template <class MatrixType>
 template <class MatrixResultType, class MatrixFactorType>
 bool SparseBlockMatrix<MatrixType>::multiply(
-    SparseBlockMatrix<MatrixResultType>*& dest,
-    const SparseBlockMatrix<MatrixFactorType>* M) const {
+    SparseBlockMatrix<MatrixResultType>& dest,
+    const SparseBlockMatrix<MatrixFactorType>& M) const {
   // sanity check
-  if (colBlockIndices_.size() != M->rowBlockIndices_.size()) return false;
-  for (size_t i = 0; i < colBlockIndices_.size(); ++i) {
-    if (colBlockIndices_[i] != M->rowBlockIndices_[i]) return false;
-  }
-  if (!dest) {
-    dest = new SparseBlockMatrix<MatrixResultType>(
-        rowBlockIndices_.data(), M->colBlockIndices_.data(),
-        rowBlockIndices_.size(), M->colBlockIndices_.size());
-  }
-  for (size_t i = 0; i < M->blockCols_.size(); ++i) {
-    for (const auto& block : M->blockCols_[i]) {
+  if (colBlockIndices_ != M.rowBlockIndices()) return false;
+  if (rowBlockIndices_ != dest.rowBlockIndices()) return false;
+  if (M.colBlockIndices() != dest.colBlockIndices()) return false;
+  for (size_t i = 0; i < M.blockCols().size(); ++i) {
+    for (const auto& block : M.blockCols()[i]) {
       // look for a non-zero block in a row of column it
       int colM = i;
       const auto* b = block.second.get();
@@ -434,7 +449,7 @@ bool SparseBlockMatrix<MatrixType>::multiply(
         typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
             rbt->second.get();
         typename SparseBlockMatrix<MatrixResultType>::SparseMatrixBlock* c =
-            dest->block(rowA, colM, true);
+            dest.block(rowA, colM, true);
         assert(c->rows() == a->rows());
         assert(c->cols() == b->cols());
         ++rbt;
@@ -446,13 +461,21 @@ bool SparseBlockMatrix<MatrixType>::multiply(
 }
 
 template <class MatrixType>
-void SparseBlockMatrix<MatrixType>::multiply(double*& dest,
+template <class MatrixResultType, class MatrixFactorType>
+std::unique_ptr<SparseBlockMatrix<MatrixResultType>>
+SparseBlockMatrix<MatrixType>::multiply(
+    const SparseBlockMatrix<MatrixFactorType>& M) const {
+  auto dest = std::make_unique<SparseBlockMatrix<MatrixResultType>>(
+      rowBlockIndices_.data(), M.colBlockIndices().data(),
+      rowBlockIndices_.size(), M.colBlockIndices().size());
+  if (!multiply(*dest, M)) return nullptr;
+  return dest;
+}
+
+template <class MatrixType>
+void SparseBlockMatrix<MatrixType>::multiply(double* dest,
                                              const double* src) const {
-  if (!dest) {
-    dest = new double[rowBlockIndices_[rowBlockIndices_.size() - 1]];
-    memset(dest, 0,
-           rowBlockIndices_[rowBlockIndices_.size() - 1] * sizeof(double));
-  }
+  assert(dest && "Target destination is NULL");
 
   // map the memory by Eigen
   Eigen::Map<VectorX> destVec(dest, rows());
@@ -477,12 +500,8 @@ void SparseBlockMatrix<MatrixType>::multiply(double*& dest,
 
 template <class MatrixType>
 void SparseBlockMatrix<MatrixType>::multiplySymmetricUpperTriangle(
-    double*& dest, const double* src) const {
-  if (!dest) {
-    dest = new double[rowBlockIndices_[rowBlockIndices_.size() - 1]];
-    memset(dest, 0,
-           rowBlockIndices_[rowBlockIndices_.size() - 1] * sizeof(double));
-  }
+    double* dest, const double* src) const {
+  assert(dest && "Target destination is NULL");
 
   // map the memory by Eigen
   Eigen::Map<VectorX> destVec(dest, rows());
@@ -509,14 +528,10 @@ void SparseBlockMatrix<MatrixType>::multiplySymmetricUpperTriangle(
 }
 
 template <class MatrixType>
-void SparseBlockMatrix<MatrixType>::rightMultiply(double*& dest,
+void SparseBlockMatrix<MatrixType>::rightMultiply(double* dest,
                                                   const double* src) const {
-  int destSize = cols();
-
-  if (!dest) {
-    dest = new double[destSize];
-    memset(dest, 0, destSize * sizeof(double));
-  }
+  assert(dest && "Target destination is NULL");
+  const int destSize = cols();
 
   // map the memory by Eigen
   Eigen::Map<VectorX> destVec(dest, destSize);
@@ -603,38 +618,39 @@ std::ostream& operator<<(std::ostream& os,
 }
 
 template <class MatrixType>
+std::vector<int> SparseBlockMatrix<MatrixType>::permutedBlockIndices(
+    const int* pinv) const {
+  const size_t n = rowBlockIndices_.size();
+  std::vector<int> result(n);
+  // permute the block sizes
+  for (size_t i = 0; i < n; ++i) result[pinv[i]] = rowsOfBlock(i);
+  // accumulate to obtain the indices
+  for (size_t i = 1; i < n; ++i) result[i] += result[i - 1];
+  return result;
+}
+
+template <class MatrixType>
+std::unique_ptr<SparseBlockMatrix<MatrixType>>
+SparseBlockMatrix<MatrixType>::symmPermutation(const int* pinv,
+                                               bool onlyUpper) const {
+  const std::vector<int> pBlockIndices = permutedBlockIndices(pinv);
+  auto dest = std::make_unique<SparseBlockMatrix>(
+      pBlockIndices.data(), pBlockIndices.data(), pBlockIndices.size(),
+      pBlockIndices.size());
+  if (!symmPermutation(*dest, pinv, onlyUpper)) return nullptr;
+  return dest;
+}
+
+template <class MatrixType>
 bool SparseBlockMatrix<MatrixType>::symmPermutation(
-    SparseBlockMatrix<MatrixType>*& dest, const int* pinv,
+    SparseBlockMatrix<MatrixType>& dest, const int* pinv,
     bool onlyUpper) const {
-  // compute the permuted version of the new row/column layout
-  size_t n = rowBlockIndices_.size();
-  // computed the block sizes
-  std::vector<int> blockSizes(rowBlockIndices_.size());
-  blockSizes[0] = rowBlockIndices_[0];
-  for (size_t i = 1; i < n; ++i) {
-    blockSizes[i] = rowBlockIndices_[i] - rowBlockIndices_[i - 1];
-  }
-  // permute them
-  std::vector<int> pBlockIndices(rowBlockIndices_.size());
-  for (size_t i = 0; i < n; ++i) {
-    pBlockIndices[pinv[i]] = blockSizes[i];
-  }
-  for (size_t i = 1; i < n; ++i) {
-    pBlockIndices[i] += pBlockIndices[i - 1];
-  }
-  // allocate C, or check the structure;
-  if (!dest) {
-    dest =
-        new SparseBlockMatrix(pBlockIndices.data(), pBlockIndices.data(), n, n);
-  } else {
-    if (dest->rowBlockIndices_.size() != n) return false;
-    if (dest->colBlockIndices_.size() != n) return false;
-    for (size_t i = 0; i < n; ++i) {
-      if (dest->rowBlockIndices_[i] != pBlockIndices[i]) return false;
-      if (dest->colBlockIndices_[i] != pBlockIndices[i]) return false;
-    }
-    dest->clear();
-  }
+  // check the structure
+  const size_t n = rowBlockIndices_.size();
+  const std::vector<int> pBlockIndices = permutedBlockIndices(pinv);
+  if (dest.rowBlockIndices_ != pBlockIndices) return false;
+  if (dest.colBlockIndices_ != pBlockIndices) return false;
+  dest.clear();
   // now ready to permute the columns
   for (size_t i = 0; i < n; ++i) {
     int pi = pinv[i];
@@ -644,12 +660,12 @@ bool SparseBlockMatrix<MatrixType>::symmPermutation(
       const auto* s = block.second.get();
       typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b = nullptr;
       if (!onlyUpper || pj <= pi) {
-        b = dest->block(pj, pi, true);
+        b = dest.block(pj, pi, true);
         assert(b->cols() == s->cols());
         assert(b->rows() == s->rows());
         *b = *s;
       } else {
-        b = dest->block(pi, pj, true);
+        b = dest.block(pi, pj, true);
         assert(b);
         assert(b->rows() == s->cols());
         assert(b->cols() == s->rows());

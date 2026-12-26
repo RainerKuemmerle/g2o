@@ -57,7 +57,7 @@ TEST(General, SparseBlockMatrix) {
 
   int rcol[] = {3, 6, 8, 12};
   int ccol[] = {2, 4, 13};
-  auto* M = new SparseBlockMatrixX(rcol, ccol, 4, 3);
+  auto M = std::make_unique<SparseBlockMatrixX>(rcol, ccol, 4, 3);
 
   SparseBlockMatrixX::SparseMatrixBlock* b = M->block(0, 0, true);
   EXPECT_EQ(3, b->rows());
@@ -85,20 +85,19 @@ TEST(General, SparseBlockMatrix) {
   EXPECT_EQ(M->cols(), Mt->rows());
   // cerr << *Mt << endl;
 
-  SparseBlockMatrixX* Mp = nullptr;
-  M->multiply(Mp, Mt.get());
+  auto Mp = M->multiply(*Mt);
   ASSERT_NE(Mp, nullptr);
+  EXPECT_EQ(nullptr, M->multiply(*M));  // layout does not match
 
   int iperm[] = {3, 2, 1, 0};
-  SparseBlockMatrixX* PMp = nullptr;
-  bool symPermResult = Mp->symmPermutation(PMp, iperm, false);
-  ASSERT_TRUE(symPermResult);
+  auto PMp = Mp->symmPermutation(iperm, false);
+  ASSERT_NE(PMp, nullptr);
   // cerr << *PMp << endl;
 
   PMp->clear(true);
   Mp->block(3, 0)->fill(0.);
-  symPermResult = Mp->symmPermutation(PMp, iperm, true);
-  ASSERT_TRUE(symPermResult);
+  EXPECT_TRUE(Mp->symmPermutation(*PMp, iperm, true));
+  EXPECT_FALSE(Mp->symmPermutation(*M, iperm, true));
   // cerr << *PMp << endl;
 }
 
@@ -158,7 +157,7 @@ TEST(General, SparseBlockMatrixBlockAccess) {
 TEST(General, SparseBlockMatrixClone) {
   auto matrix = createSmallMatrix();
   matrix->block(0, 0, true)->fill(2.);
-  std::unique_ptr<SparseBlockMatrixX> copy(matrix->clone());
+  auto copy = matrix->clone();
   matrix->block(0, 0)->fill(5.);
   matrix.reset();
   ASSERT_EQ(1, copy->nonZeroBlocks());
