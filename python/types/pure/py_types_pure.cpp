@@ -78,8 +78,7 @@ void declareTypesPure(detail::Registry& registry) {
            [](const VectorXVertex& v) { return MatrixX(v.hessianMap()); })
       .def("b", static_cast<VectorX& (VectorXVertex::*)()>(&VectorXVertex::b))
       .def("estimate", &VectorXVertex::estimate)
-      .def("set_estimate", &VectorXVertex::setEstimate, "et"_a,
-           py::keep_alive<1, 2>())
+      .def("set_estimate", &VectorXVertex::setEstimate, "et"_a)
       .def("oplus_impl",
            &VectorXVertex::oplus_impl)  // -> void, to be implemented in python
       ;

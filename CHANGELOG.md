@@ -53,4 +53,5 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
+- g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.

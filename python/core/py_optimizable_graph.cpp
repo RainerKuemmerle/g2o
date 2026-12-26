@@ -59,7 +59,7 @@ void declareOptimizableGraph(py::module_& m) {
           [](CLS::Vertex& v, const VectorX& data) {
             return v.setMinimalEstimateData(data);
           },
-          "estimate"_a, py::keep_alive<1, 2>())
+          "estimate"_a)
       .def("get_minimal_estimate_data",
            [](const CLS::Vertex& v) {
              VectorX data;
