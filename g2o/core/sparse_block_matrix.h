@@ -45,6 +45,7 @@
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/matrix_operations.h"
 #include "g2o/core/matrix_structure.h"
+#include "g2o/core/move_only_map.h"
 #include "g2o/core/sparse_block_matrix_ccs.h"
 #include "g2o/stuff/sparse_helper.h"
 
@@ -80,7 +81,9 @@ class SparseBlockMatrix {
     return !rowBlockIndices_.empty() ? rowBlockIndices_.back() : 0;
   }
 
-  using IntBlockMap = std::map<int, SparseMatrixBlock*>;
+  //! a block column, maps the row to the block. Owns the blocks.
+  using IntBlockMap =
+      MoveOnlyMap<std::map<int, std::unique_ptr<SparseMatrixBlock>>>;
 
   /**
    * constructs a sparse block matrix having a specific layout
@@ -92,16 +95,17 @@ class SparseBlockMatrix {
    * the block i+1.
    * @param rb: number of row blocks
    * @param cb: number of col blocks
-   * @param hasStorage: set it to true if the matrix "owns" the blocks, thus it
-   * deletes it on destruction. if false the matrix is only a "view" over an
-   * existing structure.
    */
-  SparseBlockMatrix(const int* rbi, const int* cbi, int rb, int cb,
-                    bool hasStorage = true);
+  SparseBlockMatrix(const int* rbi, const int* cbi, int rb, int cb);
 
-  SparseBlockMatrix();
+  SparseBlockMatrix() = default;
+  ~SparseBlockMatrix() = default;
 
-  ~SparseBlockMatrix();
+  // The matrix owns its blocks. Use clone() to obtain a deep copy.
+  SparseBlockMatrix(const SparseBlockMatrix&) = delete;
+  SparseBlockMatrix& operator=(const SparseBlockMatrix&) = delete;
+  SparseBlockMatrix(SparseBlockMatrix&&) = default;             // NOLINT
+  SparseBlockMatrix& operator=(SparseBlockMatrix&&) = default;  // NOLINT
 
   //! this zeroes all the blocks. If dealloc=true the blocks are removed from
   //! memory
@@ -142,17 +146,6 @@ class SparseBlockMatrix {
 
   //! deep copy of a sparse-block-matrix;
   SparseBlockMatrix* clone() const;
-
-  /**
-   * returns a view or a copy of the block matrix
-   * @param rmin: starting block row
-   * @param rmax: ending  block row
-   * @param cmin: starting block col
-   * @param cmax: ending  block col
-   * @param alloc: if true it makes a deep copy, if false it creates a view.
-   */
-  SparseBlockMatrix* slice(int rmin, int rmax, int cmin, int cmax,
-                           bool alloc = true) const;
 
   //! transposes a block matrix, The transposed type should match the argument
   //! false on failure
@@ -264,7 +257,6 @@ class SparseBlockMatrix {
   //! of the matrix and the block column is stored as a map row_block ->
   //! matrix_block_ptr.
   std::vector<IntBlockMap> blockCols_;
-  bool hasStorage_{true};
 
  private:
   template <class MatrixTransposedType>
@@ -278,15 +270,10 @@ std::ostream& operator<<(std::ostream&, const SparseBlockMatrix<MatrixType>& m);
 
 template <class MatrixType>
 SparseBlockMatrix<MatrixType>::SparseBlockMatrix(const int* rbi, const int* cbi,
-                                                 int rb, int cb,
-                                                 bool hasStorage)
+                                                 int rb, int cb)
     : rowBlockIndices_(rbi, rbi + rb),
       colBlockIndices_(cbi, cbi + cb),
-      blockCols_(cb),
-      hasStorage_(hasStorage) {}
-
-template <class MatrixType>
-SparseBlockMatrix<MatrixType>::SparseBlockMatrix() : blockCols_(0) {}
+      blockCols_(cb) {}
 
 template <class MatrixType>
 void SparseBlockMatrix<MatrixType>::clear(bool dealloc) {
@@ -294,46 +281,25 @@ void SparseBlockMatrix<MatrixType>::clear(bool dealloc) {
 #pragma omp parallel for default(shared) if (blockCols_.size() > 100)
 #endif
   for (int i = 0; i < static_cast<int>(blockCols_.size()); ++i) {
-    for (typename SparseBlockMatrix<MatrixType>::IntBlockMap::const_iterator
-             it = blockCols_[i].begin();
-         it != blockCols_[i].end(); ++it) {
-      typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b = it->second;
-      if (hasStorage_ && dealloc)
-        delete b;
-      else
-        b->setZero();
+    if (dealloc) {
+      blockCols_[i].clear();
+      continue;
     }
-    if (hasStorage_ && dealloc) blockCols_[i].clear();
+    for (auto& row_block : blockCols_[i]) row_block.second->setZero();
   }
-}
-
-template <class MatrixType>
-SparseBlockMatrix<MatrixType>::~SparseBlockMatrix() {
-  if (hasStorage_) clear(true);
 }
 
 template <class MatrixType>
 typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock*
 SparseBlockMatrix<MatrixType>::block(int r, int c, bool alloc) {
   auto it = blockCols_[c].find(r);
-  typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* _block = nullptr;
-  if (it == blockCols_[c].end()) {
-    if (!hasStorage_ && !alloc) return nullptr;
-    int rb = rowsOfBlock(r);
-    int cb = colsOfBlock(c);
-    _block =
-        new typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock(rb, cb);
-    _block->setZero();
-    std::pair<typename SparseBlockMatrix<MatrixType>::IntBlockMap::iterator,
-              bool>
-        result = blockCols_[c].insert(std::make_pair(r, _block));
-    (void)result;
-    assert(result.second);
+  if (it != blockCols_[c].end()) return it->second.get();
+  if (!alloc) return nullptr;
 
-  } else {
-    _block = it->second;
-  }
-  return _block;
+  auto new_block =
+      std::make_unique<SparseMatrixBlock>(rowsOfBlock(r), colsOfBlock(c));
+  new_block->setZero();
+  return blockCols_[c].emplace(r, std::move(new_block)).first->second.get();
 }
 
 template <class MatrixType>
@@ -341,25 +307,21 @@ const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock*
 SparseBlockMatrix<MatrixType>::block(int r, int c) const {
   auto it = blockCols_[c].find(r);
   if (it == blockCols_[c].end()) return nullptr;
-  return it->second;
+  return it->second.get();
 }
 
 template <class MatrixType>
 SparseBlockMatrix<MatrixType>* SparseBlockMatrix<MatrixType>::clone() const {
-  auto* ret =
-      new SparseBlockMatrix(rowBlockIndices_.data(), colBlockIndices_.data(),
-                            rowBlockIndices_.size(), colBlockIndices_.size());
+  auto ret = std::make_unique<SparseBlockMatrix>(
+      rowBlockIndices_.data(), colBlockIndices_.data(), rowBlockIndices_.size(),
+      colBlockIndices_.size());
   for (size_t i = 0; i < blockCols_.size(); ++i) {
-    for (typename SparseBlockMatrix<MatrixType>::IntBlockMap::const_iterator
-             it = blockCols_[i].begin();
-         it != blockCols_[i].end(); ++it) {
-      auto* b = new typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock(
-          *it->second);
-      ret->blockCols_[i].insert(std::make_pair(it->first, b));
+    for (const auto& [row, block] : blockCols_[i]) {
+      ret->blockCols_[i].emplace(row,
+                                 std::make_unique<SparseMatrixBlock>(*block));
     }
   }
-  ret->hasStorage_ = true;
-  return ret;
+  return ret.release();
 }
 
 template <class MatrixType>
@@ -369,7 +331,7 @@ void SparseBlockMatrix<MatrixType>::transpose_internal(
   for (size_t i = 0; i < blockCols_.size(); ++i) {
     for (const auto& block : blockCols_[i]) {
       typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* s =
-          block.second;
+          block.second.get();
       typename SparseBlockMatrix<MatrixTransposedType>::SparseMatrixBlock* d =
           dest.block(i, block.first, true);
       *d = s->transpose();
@@ -381,7 +343,6 @@ template <class MatrixType>
 template <class MatrixTransposedType>
 bool SparseBlockMatrix<MatrixType>::transpose(
     SparseBlockMatrix<MatrixTransposedType>& dest) const {
-  if (!dest.hasStorage_) return false;
   if (rowBlockIndices_.size() != dest.colBlockIndices_.size()) return false;
   if (colBlockIndices_.size() != dest.rowBlockIndices_.size()) return false;
   for (size_t i = 0; i < rowBlockIndices_.size(); ++i) {
@@ -411,7 +372,8 @@ void SparseBlockMatrix<MatrixType>::add_internal(
     SparseBlockMatrix<MatrixType>& dest) const {
   for (size_t i = 0; i < blockCols_.size(); ++i) {
     for (auto it = blockCols_[i].begin(); it != blockCols_[i].end(); ++it) {
-      typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* s = it->second;
+      typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* s =
+          it->second.get();
       typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* d =
           dest.block(it->first, i, true);
       (*d) += *s;
@@ -422,7 +384,6 @@ void SparseBlockMatrix<MatrixType>::add_internal(
 template <class MatrixType>
 bool SparseBlockMatrix<MatrixType>::add(
     SparseBlockMatrix<MatrixType>& dest) const {
-  if (!dest.hasStorage_) return false;
   if (rowBlockIndices_.size() != dest.rowBlockIndices_.size()) return false;
   if (colBlockIndices_.size() != dest.colBlockIndices_.size()) return false;
   for (size_t i = 0; i < rowBlockIndices_.size(); ++i) {
@@ -461,18 +422,17 @@ bool SparseBlockMatrix<MatrixType>::multiply(
         rowBlockIndices_.data(), M->colBlockIndices_.data(),
         rowBlockIndices_.size(), M->colBlockIndices_.size());
   }
-  if (!dest->hasStorage_) return false;
   for (size_t i = 0; i < M->blockCols_.size(); ++i) {
     for (const auto& block : M->blockCols_[i]) {
       // look for a non-zero block in a row of column it
       int colM = i;
-      const auto* b = block.second;
+      const auto* b = block.second.get();
       auto rbt = blockCols_[block.first].begin();
       while (rbt != blockCols_[block.first].end()) {
         // int colA=block.first;
         int rowA = rbt->first;
         typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
-            rbt->second;
+            rbt->second.get();
         typename SparseBlockMatrix<MatrixResultType>::SparseMatrixBlock* c =
             dest->block(rowA, colM, true);
         assert(c->rows() == a->rows());
@@ -505,7 +465,7 @@ void SparseBlockMatrix<MatrixType>::multiply(double*& dest,
              it = blockCols_[i].begin();
          it != blockCols_[i].end(); ++it) {
       const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
-          it->second;
+          it->second.get();
       int destOffset = it->first ? rowBlockIndices_[it->first - 1] : 0;
       // destVec += *a * srcVec (according to the sub-vector parts)
       internal::template axpy<
@@ -532,7 +492,7 @@ void SparseBlockMatrix<MatrixType>::multiplySymmetricUpperTriangle(
     int srcOffset = colBaseOfBlock(i);
     for (auto it = blockCols_[i].begin(); it != blockCols_[i].end(); ++it) {
       const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
-          it->second;
+          it->second.get();
       int destOffset = rowBaseOfBlock(it->first);
       if (destOffset > srcOffset)  // only upper triangle
         break;
@@ -571,7 +531,7 @@ void SparseBlockMatrix<MatrixType>::rightMultiply(double*& dest,
              it = blockCols_[i].begin();
          it != blockCols_[i].end(); ++it) {
       const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
-          it->second;
+          it->second.get();
       int srcOffset = rowBaseOfBlock(it->first);
       // destVec += *a.transpose() * srcVec (according to the sub-vector parts)
       internal::template atxpy<
@@ -587,46 +547,11 @@ void SparseBlockMatrix<MatrixType>::scale(double a_) {
     for (typename SparseBlockMatrix<MatrixType>::IntBlockMap::const_iterator
              it = blockCols_[i].begin();
          it != blockCols_[i].end(); ++it) {
-      typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a = it->second;
+      typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
+          it->second.get();
       *a *= a_;
     }
   }
-}
-
-template <class MatrixType>
-SparseBlockMatrix<MatrixType>* SparseBlockMatrix<MatrixType>::slice(
-    int rmin, int rmax, int cmin, int cmax, bool alloc) const {
-  const int m = rmax - rmin;
-  const int n = cmax - cmin;
-  std::vector<int> rowIdx(m);
-  rowIdx[0] = rowsOfBlock(rmin);
-  for (int i = 1; i < m; ++i) {
-    rowIdx[i] = rowIdx[i - 1] + rowsOfBlock(rmin + i);
-  }
-
-  std::vector<int> colIdx(n);
-  colIdx[0] = colsOfBlock(cmin);
-  for (int i = 1; i < n; ++i) {
-    colIdx[i] = colIdx[i - 1] + colsOfBlock(cmin + i);
-  }
-  auto* s = new SparseBlockMatrix(rowIdx, colIdx, m, n, true);
-  for (int i = 0; i < n; ++i) {
-    int mc = cmin + i;
-    for (typename SparseBlockMatrix<MatrixType>::IntBlockMap::const_iterator
-             it = blockCols_[mc].begin();
-         it != blockCols_[mc].end(); ++it) {
-      if (it->first >= rmin && it->first < rmax) {
-        typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b =
-            alloc ? new
-                typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock(
-                    *(it->second))
-                  : it->second;
-        s->blockCols_[i].insert(std::make_pair(it->first - rmin, b));
-      }
-    }
-  }
-  s->hasStorage_ = alloc;
-  return s;
 }
 
 template <class MatrixType>
@@ -646,7 +571,7 @@ size_t SparseBlockMatrix<MatrixType>::nonZeros() const {
   for (size_t i = 0; i < blockCols_.size(); ++i) {
     for (auto it = blockCols_[i].begin(); it != blockCols_[i].end(); ++it) {
       const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* a =
-          it->second;
+          it->second.get();
       count += a->cols() * a->rows();
     }
   }
@@ -669,7 +594,7 @@ std::ostream& operator<<(std::ostream& os,
     for (auto it = m.blockCols()[i].begin(); it != m.blockCols()[i].end();
          ++it) {
       const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b =
-          it->second;
+          it->second.get();
       os << "BLOCK: " << it->first << " " << i << '\n';
       os << *b << '\n';
     }
@@ -716,7 +641,7 @@ bool SparseBlockMatrix<MatrixType>::symmPermutation(
     for (const auto& block : blockCols_[i]) {
       int pj = pinv[block.first];
 
-      const auto* s = block.second;
+      const auto* s = block.second.get();
       typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b = nullptr;
       if (!onlyUpper || pj <= pi) {
         b = dest->block(pj, pi, true);
@@ -747,7 +672,7 @@ int SparseBlockMatrix<MatrixType>::fillCCS(double* Cx,
     for (int c = 0; c < csize; ++c) {
       for (auto it = blockCols_[i].begin(); it != blockCols_[i].end(); ++it) {
         const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b =
-            it->second;
+            it->second.get();
         int rstart = it->first ? rowBlockIndices_[it->first - 1] : 0;
 
         int elemsToCopy = b->rows();
@@ -772,7 +697,7 @@ int SparseBlockMatrix<MatrixType>::fillCCS(int* Cp, int* Ci, double* Cx,
       *Cp = nz;
       for (auto it = blockCols_[i].begin(); it != blockCols_[i].end(); ++it) {
         const typename SparseBlockMatrix<MatrixType>::SparseMatrixBlock* b =
-            it->second;
+            it->second.get();
         int rstart = it->first ? rowBlockIndices_[it->first - 1] : 0;
 
         int elemsToCopy = b->rows();
@@ -871,7 +796,7 @@ int SparseBlockMatrix<MatrixType>::fillSparseBlockMatrixCCS(
     dest.reserve(row.size());
     for (auto it = row.begin(); it != row.end(); ++it) {
       dest.push_back(typename SparseBlockMatrixCCS<MatrixType>::RowBlock(
-          it->first, it->second));
+          it->first, it->second.get()));
       ++numblocks;
     }
   }
@@ -889,8 +814,8 @@ int SparseBlockMatrix<MatrixType>::fillSparseBlockMatrixCCSTransposed(
     for (auto it = row.begin(); it != row.end(); ++it) {
       typename SparseBlockMatrixCCS<MatrixType>::SparseColumn& dest =
           blockCCS.blockCols()[it->first];
-      dest.push_back(
-          typename SparseBlockMatrixCCS<MatrixType>::RowBlock(i, it->second));
+      dest.push_back(typename SparseBlockMatrixCCS<MatrixType>::RowBlock(
+          i, it->second.get()));
       ++numblocks;
     }
   }
@@ -902,33 +827,28 @@ void SparseBlockMatrix<MatrixType>::takePatternFromHash(
     SparseBlockMatrixHashMap<MatrixType>& hashMatrix) {
   // sort the sparse columns and add them to the map structures by
   // exploiting that we are inserting a sorted structure
-  using SparseColumnPair = std::pair<int, MatrixType*>;
+  using SparseColumnPair = std::pair<int, std::unique_ptr<MatrixType>>;
   using HashSparseColumn =
       typename SparseBlockMatrixHashMap<MatrixType>::SparseColumn;
   for (size_t i = 0; i < hashMatrix.blockCols().size(); ++i) {
     // prepare a temporary vector for sorting
     HashSparseColumn& column = hashMatrix.blockCols()[i];
-    if (column.size() == 0) continue;
+    if (column.empty()) continue;
     std::vector<SparseColumnPair> sparseRowSorted;  // temporary structure
     sparseRowSorted.reserve(column.size());
-    for (typename HashSparseColumn::const_iterator it = column.begin();
-         it != column.end(); ++it)
-      sparseRowSorted.push_back(*it);
+    for (auto& row_block : column)
+      sparseRowSorted.emplace_back(row_block.first,
+                                   std::move(row_block.second));
     std::sort(
         sparseRowSorted.begin(), sparseRowSorted.end(),
         [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
     // try to free some memory early
-    HashSparseColumn aux;
-    std::swap(aux, column);
+    column = HashSparseColumn();
     // now insert sorted vector to the std::map structure
     IntBlockMap& destColumnMap = blockCols()[i];
-    destColumnMap.insert(sparseRowSorted[0]);
-    for (size_t j = 1; j < sparseRowSorted.size(); ++j) {
-      auto hint = destColumnMap.end();
-      --hint;  // cppreference says the element goes after the hint (until
-               // C++11)
-      destColumnMap.insert(hint, sparseRowSorted[j]);
-    }
+    for (auto& row_block : sparseRowSorted)
+      destColumnMap.emplace_hint(destColumnMap.end(), row_block.first,
+                                 std::move(row_block.second));
   }
 }
 

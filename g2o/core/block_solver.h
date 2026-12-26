@@ -436,8 +436,7 @@ bool BlockSolver<Traits>::updateStructure(
       sizePoses_ += dim;
       Hpp_->rowBlockIndices().push_back(sizePoses_);
       Hpp_->colBlockIndices().push_back(sizePoses_);
-      Hpp_->blockCols().push_back(
-          typename SparseBlockMatrix<PoseMatrixType>::IntBlockMap());
+      Hpp_->blockCols().emplace_back();
       ++numPoses_;
       int ind = v->hessianIndex();
       PoseMatrixType* m = Hpp_->block(ind, ind, true);
@@ -518,7 +517,7 @@ bool BlockSolver<Traits>::solve() {
            "more than one block in _Hll column");
 
     // calculate inverse block for the landmark
-    const LandmarkMatrixType* D = marginalizeColumn.begin()->second;
+    const LandmarkMatrixType* D = marginalizeColumn.begin()->second.get();
     assert(D && D->rows() == D->cols() && "Error in landmark matrix");
     LandmarkMatrixType& Dinv = DInvSchur_->diagonal()[landmarkIndex];
     Dinv = D->inverse();
