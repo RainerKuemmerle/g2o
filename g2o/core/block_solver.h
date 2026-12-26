@@ -170,6 +170,11 @@ class BlockSolver : public BlockSolverBase {
 
   void multiplyHessian(double* dest, const double* src) const override {
     Hpp_->multiplySymmetricUpperTriangle(dest, src);
+    if (!doSchur_) return;
+    // the blocks related to the landmarks, which are stored after the poses
+    Hpl_->multiply(dest, src + sizePoses_);
+    Hpl_->rightMultiply(dest + sizePoses_, src);
+    Hll_->multiplySymmetricUpperTriangle(dest + sizePoses_, src + sizePoses_);
   }
 
  protected:

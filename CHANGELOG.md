@@ -39,6 +39,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `changeId()` lost the vertex, if the new ID was already in use.
 - `addEdge()` kept an edge in the graph after failing to resolve its parameters or caches.
 - Using an `EstimatePropagator` more than once crashed.
+- Dogleg ignored the landmarks in the linear model if using the Schur complement.
 - Marginals included the damping factor of Levenberg if using the Schur complement. Requesting the marginals of a fixed or marginalized vertex accessed invalid memory, it returns `false` now.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.

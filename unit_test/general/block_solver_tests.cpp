@@ -147,3 +147,37 @@ TEST(BlockSolver, MarginalsOfUnavailableVertexFail) {
   EXPECT_FALSE(data.optimizer.computeMarginals(
       covariance, g2o::SparseOptimizer::VertexContainer{data.poses[0]}));
 }
+
+TEST(BlockSolver, MultiplyHessianWithSchurComplement) {
+  std::vector<g2o::VectorX> results;
+  for (const bool marginalize : {false, true}) {
+    PosesAndLandmarks data(marginalize);
+    auto solver = createSolver();
+    data.optimizer.initializeOptimization();
+    data.optimizer.computeActiveErrors();
+    solver->setSchur(marginalize);
+    ASSERT_TRUE(solver->init(&data.optimizer));
+    ASSERT_TRUE(solver->buildStructure());
+    solver->buildSystem();
+    const int size = static_cast<int>(solver->vectorSize());
+    ASSERT_EQ((3 * (kNumPoses - 1)) + (2 * kNumLandmarks), size);
+    const g2o::VectorX x = g2o::VectorX::LinSpaced(size, -1., 2.);
+    results.emplace_back(g2o::VectorX::Zero(size));
+    solver->multiplyHessian(results.back().data(), x.data());
+  }
+  EXPECT_TRUE(results[0].isApprox(results[1], 1e-12));
+}
+
+TEST(BlockSolver, DoglegWithSchurComplement) {
+  std::vector<int> iterations;
+  std::vector<double> chi2;
+  for (const bool marginalize : {false, true}) {
+    PosesAndLandmarks data(marginalize);
+    data.initialize<g2o::OptimizationAlgorithmDogleg>();
+    iterations.push_back(data.optimizer.optimize(5));
+    data.optimizer.computeActiveErrors();
+    chi2.push_back(data.optimizer.activeChi2());
+  }
+  EXPECT_EQ(iterations[0], iterations[1]);
+  EXPECT_NEAR(chi2[0], chi2[1], 1e-9);
+}
