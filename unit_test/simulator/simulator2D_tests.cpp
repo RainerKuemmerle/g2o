@@ -35,6 +35,7 @@
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/simulator/simulator.h"
 #include "g2o/simulator/simulator2d_base.h"
+#include "g2o/simulator/simutils.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_pointxy.h"
 #include "g2o/types/slam2d/edge_se2_pointxy_bearing.h"
@@ -42,6 +43,8 @@
 #include "g2o/types/slam2d/vertex_point_xy.h"
 #include "g2o/types/slam2d/vertex_se2.h"
 #include "g2o/types/slam2d_addons/edge_se2_segment2d.h"
+#include "g2o/types/slam2d_addons/edge_se2_segment2d_line.h"
+#include "g2o/types/slam2d_addons/edge_se2_segment2d_pointLine.h"
 using namespace g2o;      // NOLINT
 using namespace testing;  // NOLINT
 
@@ -87,6 +90,20 @@ TEST(Simulator2D, NoLandmarks) {
   EXPECT_THAT(graph.vertices(), SizeIs(0));
   EXPECT_THAT(graph.edges(), IsEmpty());
   EXPECT_THAT(graph.parameters(), SizeIs(0));
+}
+
+TEST(Simulator2D, ClipSegmentCircle) {
+  Vector2 p1(-5., 0.);
+  Vector2 p2(5., 0.);
+  EXPECT_THAT(clipSegmentCircle(p1, p2, 2.), Eq(3));
+  EXPECT_TRUE(p1.isApprox(Vector2(-2., 0.)));
+  EXPECT_TRUE(p2.isApprox(Vector2(2., 0.)));
+
+  p1 = Vector2(1., 0.);
+  p2 = Vector2(5., 0.);
+  EXPECT_THAT(clipSegmentCircle(p1, p2, 2.), Eq(1));
+  EXPECT_TRUE(p1.isApprox(Vector2(1., 0.)));
+  EXPECT_TRUE(p2.isApprox(Vector2(2., 0.)));
 }
 
 class Simulator2DTests : public ::testing::TestWithParam<Simulator2D::Config> {
@@ -145,6 +162,22 @@ TEST_P(Simulator2DTests, Simulate) {
   if (config.hasSegmentSensor) {
     EXPECT_THAT(g2o::internal::countEdgesMatchingType<EdgeSE2Segment2D>(graph),
                 Gt(0));
+    // A sensor only sees segments within its range of 3m
+    for (const auto& e : graph.edges()) {
+      if (!dynamic_cast<EdgeSE2Segment2DLine*>(e.get()) &&
+          !dynamic_cast<EdgeSE2Segment2DPointLine*>(e.get()))
+        continue;
+      const auto* pose = dynamic_cast<const VertexSE2*>(e->vertex(0).get());
+      const auto* segment =
+          dynamic_cast<const VertexSegment2D*>(e->vertex(1).get());
+      ASSERT_THAT(pose, NotNull());
+      ASSERT_THAT(segment, NotNull());
+      const Vector2 origin = pose->estimate().translation();
+      const Vector2 dir = segment->estimateP2() - segment->estimateP1();
+      const double t = std::clamp(
+          dir.dot(origin - segment->estimateP1()) / dir.squaredNorm(), 0., 1.);
+      EXPECT_THAT((segment->estimateP1() + t * dir - origin).norm(), Le(3.5));
+    }
   }
 }
 
