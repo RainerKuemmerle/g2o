@@ -249,11 +249,13 @@ bool OptimizableGraph::addEdge(const std::shared_ptr<HyperGraph::Edge>& he) {
   if (!e->resolveParameters(*this)) {
     G2O_ERROR("FATAL, cannot resolve parameters for edge {}",
               static_cast<void*>(e));
+    HyperGraph::removeEdge(he);
     return false;
   }
   if (!e->resolveCaches()) {
     G2O_ERROR("FATAL, cannot resolve caches for edge {}",
               static_cast<void*>(e));
+    HyperGraph::removeEdge(he);
     return false;
   }
 

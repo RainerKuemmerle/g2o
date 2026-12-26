@@ -37,6 +37,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `find_package(g2o)` failed if g2o was built with OpenGL, or as a static library with CHOLMOD or JSON.
 - `removeVertex()` kept the edges of the vertex, i.e., the vertex was still part of the optimization.
 - `changeId()` lost the vertex, if the new ID was already in use.
+- `addEdge()` kept an edge in the graph after failing to resolve its parameters or caches.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.
