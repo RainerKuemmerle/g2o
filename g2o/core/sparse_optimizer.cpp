@@ -325,7 +325,7 @@ bool SparseOptimizer::initializeOptimization(HyperGraph::VertexSet& vset,
   for (const auto& h_vertex : vset) {
     auto v_edges_it = vertex_id_edge_lookup.lookup(h_vertex->id());
     if (!v_edges_it.second) {
-      G2O_CRITICAL("Vertex {} not found in edges lookup");
+      G2O_CRITICAL("Vertex {} not found in edges lookup", h_vertex->id());
       continue;
     }
     // count if there are edges in that level. If not remove from the pool
@@ -431,7 +431,7 @@ void SparseOptimizer::computeInitialGuess(
 
         auto v_edges_it = vertex_id_edge_lookup.lookup(v->id());
         if (!v_edges_it.second) {
-          G2O_CRITICAL("Vertex {} not found in edges lookup");
+          G2O_CRITICAL("Vertex {} not found in edges lookup", v->id());
           continue;
         }
 
