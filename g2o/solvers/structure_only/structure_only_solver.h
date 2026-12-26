@@ -96,6 +96,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
 
       for (const auto& it_t : track) {
         auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it_t);
+        auxWorkspace.updateSize(*e);
         e->computeError();
         if (e->robustKernel()) {
           Vector3 rho;
@@ -107,6 +108,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
       }
 
       if (!v->fixed()) {
+        auxWorkspace.allocate();
         Eigen::Matrix<double, PointDoF, PointDoF, Eigen::ColMajor> H_pp;
         H_pp.resize(v->dimension(), v->dimension());
         v->mapHessianMemory(H_pp.data());

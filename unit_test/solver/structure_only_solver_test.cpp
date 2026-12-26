@@ -30,6 +30,7 @@
 
 #include "gtest/gtest.h"
 
+#include "g2o/core/base_fixed_sized_edge.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/stuff/sampler.h"
 #include "g2o/types/sba/edge_project_xyz2uv.h"
@@ -163,6 +164,7 @@ TEST_F(StructureOnlySolverTest3D, InitializationTest) {
   solver->setOptimizer(optimizer_.get());
 
   // Initialize
+  ASSERT_TRUE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
 
   // Verify that marginalized vertices are found
@@ -199,6 +201,7 @@ TEST_F(StructureOnlySolverTest3D, ErrorDecreaseTest) {
   // Create and run solver
   auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
   solver->setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
 
   // Run optimization with multiple iterations
@@ -243,6 +246,7 @@ TEST_F(StructureOnlySolverTest3D, PointEstimateUpdateTest) {
   // Run optimizer with our custom point list
   auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
   solver->setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
 
   // Convert point vertices to generic VertexContainer for calc()
@@ -284,6 +288,7 @@ TEST_F(StructureOnlySolverTest3D, SingleCameraTest) {
 
   auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
   solver->setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
 
   auto result = solver->calc(solver->points(), 2, 10);
@@ -325,6 +330,7 @@ TEST_F(StructureOnlySolverTest3D, FixedPointTest) {
   // Run solver
   auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
   solver->setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
 
   g2o::Vector3 estimate_before = v_p->estimate();
@@ -333,6 +339,52 @@ TEST_F(StructureOnlySolverTest3D, FixedPointTest) {
 
   // Fixed point should not change
   EXPECT_TRUE(v_p->estimate().isApprox(estimate_before));
+}
+
+namespace {
+// A point observed relative to two poses, i.e., an edge with three vertices
+class EdgePointTwoPoses
+    : public g2o::BaseFixedSizedEdge<3, g2o::Vector3, g2o::VertexPointXYZ,
+                                     g2o::VertexSE3Expmap,
+                                     g2o::VertexSE3Expmap> {
+ public:
+  void computeError() override {
+    const g2o::Vector3 local = vertexXn<1>()->estimate().map(
+        vertexXn<2>()->estimate().map(vertexXn<0>()->estimate()));
+    error_ = local - measurement_;
+  }
+};
+}  // namespace
+
+/**
+ * Test that edges having more than two vertices are supported
+ */
+TEST_F(StructureOnlySolverTest3D, EdgeWithThreeVertices) {
+  const g2o::Vector3 true_point(0.1, 0.2, 3.0);
+  auto v_p = std::make_shared<g2o::VertexPointXYZ>();
+  v_p->setId(vertex_id_);
+  v_p->setMarginalized(true);
+  v_p->setEstimate(true_point + g2o::Vector3(0.3, -0.2, 0.1));
+  optimizer_->addVertex(v_p);
+
+  for (int i = 0; i < 2; ++i) {
+    auto edge = std::make_shared<EdgePointTwoPoses>();
+    edge->setVertex(0, v_p);
+    edge->setVertex(1, optimizer_->vertex(i));
+    edge->setVertex(2, optimizer_->vertex(1 - i));
+    edge->setMeasurement(
+        camera_poses_[i].map(camera_poses_[1 - i].map(true_point)));
+    edge->setInformation(Eigen::Matrix3d::Identity());
+    ASSERT_TRUE(optimizer_->addEdge(edge));
+  }
+
+  auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
+  solver->setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
+  EXPECT_TRUE(solver->init(false));
+  EXPECT_EQ(solver->calc(solver->points(), 10),
+            g2o::OptimizationAlgorithm::SolverResult::kOk);
+  EXPECT_LT((v_p->estimate() - true_point).norm(), 1e-2);
 }
 
 }  // namespace g2o
