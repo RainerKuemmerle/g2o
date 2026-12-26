@@ -166,6 +166,9 @@ class G2O_SIMULATOR_API BaseSensor {
 
   virtual void sense(BaseRobot& robot, World& world) = 0;
 
+  //! seed the random number generator for the noise of the sensor
+  virtual void seed(std::mt19937::result_type /*value*/) {}
+
   template <typename T>
   std::shared_ptr<T> robotPoseVertex(BaseRobot& robot, World& world) {
     if (robot.trajectory().empty()) return nullptr;
@@ -201,6 +204,8 @@ class UnarySensor : public BaseSensor {
   }
 
   const InformationType& information() { return information_; }
+
+  void seed(std::mt19937::result_type value) override { sampler_.seed(value); }
 
   void sense(BaseRobot& robot, World& world) override {
     // set the robot pose
@@ -251,6 +256,8 @@ class BinarySensor : public BaseSensor {
   }
 
   const InformationType& information() { return information_; }
+
+  void seed(std::mt19937::result_type value) override { sampler_.seed(value); }
 
   void sense(BaseRobot& robot, World& world) override {
     auto* r = dynamic_cast<RobotType*>(&robot);
@@ -306,7 +313,10 @@ class Simulator {
   virtual void setup() = 0;
   virtual void simulate() = 0;
 
-  //! seed the random number generator
+  /**
+   * seed the random number generator. It generates the world, the motion of the
+   * robots, and the seeds for the noise of the sensors.
+   */
   void seed(std::mt19937::result_type value = std::mt19937::default_seed) {
     generator_.seed(value);
   }
@@ -319,6 +329,9 @@ class Simulator {
  protected:
   std::mt19937 generator_;
   g2o::World world_;
+
+  //! seed the sensors of all robots, to be called before simulating
+  void seedSensors();
 
   /**
    * @brief Finalizes the simulation for the graph.

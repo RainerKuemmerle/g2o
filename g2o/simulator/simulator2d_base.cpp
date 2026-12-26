@@ -159,6 +159,8 @@ void Simulator2D::simulate() {
   G2O_DEBUG("Simulate {} steps in world size {}", sim_conf.simSteps,
             sim_conf.worldSize);
 
+  seedSensors();
+
   for (const auto& robot : world_.robots()) {
     auto* rob2d = dynamic_cast<Robot2D*>(robot.get());
     if (!rob2d) continue;

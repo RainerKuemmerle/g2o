@@ -91,40 +91,54 @@ TEST(Simulator3D, NoLandmarks) {
   EXPECT_THAT(graph.parameters(), SizeIs(0));
 }
 
+namespace {
+using Measurements =
+    std::multimap<std::vector<HyperGraph::IdType>, std::vector<double>>;
+
+// The initial estimate depends on the order of the edges in memory, hence, we
+// compare the measurements
+Measurements simulateMeasurements(int seed) {
+  Simulator3D simulator;
+  simulator.config.hasOdom = true;
+  simulator.config.hasPointSensor = true;
+  simulator.config.nlandmarks = 100;
+  simulator.seed(seed);
+  simulator.setup();
+  simulator.simulate();
+
+  Measurements result;
+  for (const auto& edge : simulator.graph().edges()) {
+    const auto* e = static_cast<const OptimizableGraph::Edge*>(edge.get());
+    std::vector<HyperGraph::IdType> ids;
+    for (const auto& v : e->vertices()) ids.push_back(v->id());
+    std::vector<double> data(e->measurementDimension());
+    EXPECT_TRUE(e->getMeasurementData(data.data()));
+    result.emplace(ids, data);
+  }
+  return result;
+}
+}  // namespace
+
 TEST(Simulator3D, SameSeedSameGraph) {
-  using Measurements =
-      std::multimap<std::vector<HyperGraph::IdType>, std::vector<double>>;
-  auto measurements = [](const Simulator3D& simulator) {
-    Measurements result;
-    for (const auto& edge : simulator.graph().edges()) {
-      const auto* e = static_cast<const OptimizableGraph::Edge*>(edge.get());
-      std::vector<HyperGraph::IdType> ids;
-      for (const auto& v : e->vertices()) ids.push_back(v->id());
-      std::vector<double> data(e->measurementDimension());
-      EXPECT_TRUE(e->getMeasurementData(data.data()));
-      result.emplace(ids, data);
-    }
-    return result;
-  };
-  auto simulate = [](Simulator3D& simulator) {
+  EXPECT_THAT(simulateMeasurements(42), ContainerEq(simulateMeasurements(42)));
+  EXPECT_THAT(simulateMeasurements(42), Ne(simulateMeasurements(43)));
+}
+
+TEST(Simulator3D, SeedChangesNoise) {
+  auto noise = [](int seed) {
+    Simulator3D simulator;
     simulator.config.hasOdom = true;
-    simulator.config.hasPointSensor = true;
-    simulator.config.nlandmarks = 100;
-    simulator.seed(42);
+    simulator.config.simSteps = 1;
+    simulator.seed(seed);
     simulator.setup();
     simulator.simulate();
+    const auto* e =
+        static_cast<const EdgeSE3*>(simulator.graph().edges().begin()->get());
+    // height is not changed by the movement
+    return e->measurement().translation().z();
   };
-  Simulator3D first;
-  Simulator3D second;
-  simulate(first);
-  simulate(second);
-
-  ASSERT_THAT(second.graph().vertices(),
-              SizeIs(first.graph().vertices().size()));
-  ASSERT_THAT(second.graph().edges(), SizeIs(first.graph().edges().size()));
-  // The initial estimate depends on the order of the edges in memory, hence, we
-  // compare the measurements
-  EXPECT_THAT(measurements(second), ContainerEq(measurements(first)));
+  EXPECT_EQ(noise(1), noise(1));
+  EXPECT_NE(noise(1), noise(2));
 }
 
 class Simulator3DTests : public ::testing::TestWithParam<Simulator3D::Config> {

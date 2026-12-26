@@ -141,6 +141,8 @@ void Simulator3D::simulate() {
   const Config& sim_conf = config;
   std::mt19937& generator = generator_;
 
+  seedSensors();
+
   for (const auto& robot : world_.robots()) {
     auto* rob2d = dynamic_cast<Robot3D*>(robot.get());
     if (!rob2d) continue;

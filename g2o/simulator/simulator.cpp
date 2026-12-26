@@ -86,6 +86,12 @@ bool World::addParameter(const std::shared_ptr<Parameter>& param) {
   return result;
 }
 
+void Simulator::seedSensors() {
+  for (const auto& robot : world_.robots()) {
+    for (const auto& sensor : robot->sensors()) sensor->seed(generator_());
+  }
+}
+
 void Simulator::finalize() {
   auto vertex_id_edge_lookup = world_.graph().createVertexEdgeLookup();
 
