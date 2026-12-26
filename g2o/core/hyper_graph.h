@@ -235,6 +235,8 @@ class G2O_CORE_API HyperGraph {
 
   //! constructs an empty hyper graph
   HyperGraph();
+  HyperGraph(const HyperGraph&) = delete;
+  HyperGraph& operator=(const HyperGraph&) = delete;
   //! destroys the hyper-graph and all the vertices of the graph
   virtual ~HyperGraph();
 
@@ -301,11 +303,6 @@ class G2O_CORE_API HyperGraph {
  protected:
   VertexIDMap vertices_;
   EdgeSet edges_;
-
- private:
-  // Disable the copy constructor and assignment operator
-  HyperGraph(const HyperGraph&) {}
-  HyperGraph& operator=(const HyperGraph&) { return *this; }
 };
 
 }  // namespace g2o
