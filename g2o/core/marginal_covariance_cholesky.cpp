@@ -152,7 +152,7 @@ void MarginalCovarianceCholesky::computeCovariance(
   // allocate the sparse
   spinv = SparseBlockMatrix<MatrixX>(
       rowBlockIndices.data(), rowBlockIndices.data(), rowBlockIndices.size(),
-      rowBlockIndices.size(), true);
+      rowBlockIndices.size());
   map_.clear();
   std::vector<MatrixElem> elemsToCompute;
   for (const auto& blockIndex : blockIndices) {

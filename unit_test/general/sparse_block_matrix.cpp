@@ -26,7 +26,11 @@
 
 #include "g2o/core/sparse_block_matrix.h"
 
+#include <array>
 #include <iostream>
+#include <memory>
+#include <type_traits>
+#include <utility>
 
 #include "gtest/gtest.h"
 
@@ -96,4 +100,83 @@ TEST(General, SparseBlockMatrix) {
   symPermResult = Mp->symmPermutation(PMp, iperm, true);
   ASSERT_TRUE(symPermResult);
   // cerr << *PMp << endl;
+}
+
+namespace {
+// Layout with 2x2 blocks of size 2x2
+std::unique_ptr<SparseBlockMatrixX> createSmallMatrix() {
+  const std::array<int, 2> indices = {2, 4};
+  return std::make_unique<SparseBlockMatrixX>(indices.data(), indices.data(), 2,
+                                              2);
+}
+}  // namespace
+
+TEST(General, SparseBlockMatrixOwnership) {
+  // The blocks are owned by the matrix, a shallow copy must not be possible.
+  static_assert(!std::is_copy_constructible_v<SparseBlockMatrixX>);
+  static_assert(!std::is_copy_assignable_v<SparseBlockMatrixX>);
+  static_assert(std::is_move_constructible_v<SparseBlockMatrixX>);
+  static_assert(std::is_move_assignable_v<SparseBlockMatrixX>);
+  // std::vector<Map> only moves its elements while growing if the map either
+  // has a noexcept move or is not copy constructible. The former does not hold
+  // for MSVC. If the latter is violated, then compiling fails with MSVC.
+  static_assert(!std::is_copy_constructible_v<SparseBlockMatrixX::IntBlockMap>);
+  static_assert(!std::is_copy_constructible_v<
+                g2o::SparseBlockMatrixHashMap<g2o::MatrixX>::SparseColumn>);
+
+  auto matrix = createSmallMatrix();
+  auto* block = matrix->block(0, 1, true);
+  block->fill(3.);
+
+  // growing keeps the address of the blocks, the solvers map their memory
+  for (int i = 0; i < 100; ++i) matrix->blockCols().emplace_back();
+  EXPECT_EQ(block, matrix->block(0, 1));
+
+  SparseBlockMatrixX moved(std::move(*matrix));
+  matrix.reset();
+  EXPECT_EQ(block, moved.block(0, 1));
+  EXPECT_DOUBLE_EQ(12., moved.block(0, 1)->sum());
+}
+
+TEST(General, SparseBlockMatrixBlockAccess) {
+  auto matrix = createSmallMatrix();
+  EXPECT_EQ(nullptr, matrix->block(1, 1));
+  EXPECT_EQ(0, matrix->nonZeroBlocks());
+  auto* block = matrix->block(1, 1, true);
+  ASSERT_NE(nullptr, block);
+  EXPECT_DOUBLE_EQ(0., block->norm());
+  EXPECT_EQ(1, matrix->nonZeroBlocks());
+
+  block->fill(1.);
+  matrix->clear();
+  EXPECT_EQ(block, matrix->block(1, 1));
+  EXPECT_DOUBLE_EQ(0., block->norm());
+  matrix->clear(true);
+  EXPECT_EQ(0, matrix->nonZeroBlocks());
+}
+
+TEST(General, SparseBlockMatrixClone) {
+  auto matrix = createSmallMatrix();
+  matrix->block(0, 0, true)->fill(2.);
+  std::unique_ptr<SparseBlockMatrixX> copy(matrix->clone());
+  matrix->block(0, 0)->fill(5.);
+  matrix.reset();
+  ASSERT_EQ(1, copy->nonZeroBlocks());
+  EXPECT_DOUBLE_EQ(8., copy->block(0, 0)->sum());
+}
+
+TEST(General, SparseBlockMatrixTakePatternFromHash) {
+  auto matrix = createSmallMatrix();
+  g2o::SparseBlockMatrixHashMap<g2o::MatrixX> hash_map(
+      matrix->rowBlockIndices(), matrix->colBlockIndices());
+  hash_map.blockCols().resize(2);
+  const auto* b1 = hash_map.addBlock(1, 1, true);
+  const auto* b0 = hash_map.addBlock(0, 1, true);
+  EXPECT_EQ(b0, hash_map.addBlock(0, 1));
+
+  matrix->takePatternFromHash(hash_map);
+  EXPECT_EQ(b0, matrix->block(0, 1));
+  EXPECT_EQ(b1, matrix->block(1, 1));
+  EXPECT_EQ(2, matrix->nonZeroBlocks());
+  EXPECT_TRUE(hash_map.blockCols()[1].empty());
 }

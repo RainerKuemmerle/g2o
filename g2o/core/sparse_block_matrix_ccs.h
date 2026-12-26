@@ -27,14 +27,19 @@
 #ifndef G2O_SPARSE_BLOCK_MATRIX_CCS_H
 #define G2O_SPARSE_BLOCK_MATRIX_CCS_H
 
+#include <algorithm>
 #include <cassert>
+#include <cstring>
+#include <memory>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Eigen/Core"
 
 #include "g2o/config.h"  // IWYU pragma: keep // OPENMP
 #include "g2o/core/matrix_operations.h"
+#include "g2o/core/move_only_map.h"
 
 namespace g2o {
 
@@ -234,7 +239,9 @@ class SparseBlockMatrixHashMap {
     return !rowBlockIndices_.empty() ? rowBlockIndices_.back() : 0;
   }
 
-  using SparseColumn = std::unordered_map<int, MatrixType*>;
+  //! a block column, maps the row to the block. Owns the blocks.
+  using SparseColumn =
+      MoveOnlyMap<std::unordered_map<int, std::unique_ptr<MatrixType>>>;
 
   SparseBlockMatrixHashMap(const std::vector<int>& rowIndices,
                            const std::vector<int>& colIndices)
@@ -283,16 +290,12 @@ class SparseBlockMatrixHashMap {
     assert(c < static_cast<int>(blockCols_.size()) &&
            "accessing column which is not available");
     SparseColumn& sparseColumn = blockCols_[c];
-    auto foundIt = sparseColumn.find(r);
-    if (foundIt == sparseColumn.end()) {
-      int rb = rowsOfBlock(r);
-      int cb = colsOfBlock(c);
-      auto* m = new MatrixType(rb, cb);
-      if (zeroBlock) m->setZero();
-      sparseColumn[r] = m;
-      return m;
+    std::unique_ptr<MatrixType>& block = sparseColumn[r];
+    if (!block) {
+      block = std::make_unique<MatrixType>(rowsOfBlock(r), colsOfBlock(c));
+      if (zeroBlock) block->setZero();
     }
-    return foundIt->second;
+    return block.get();
   }
 
  protected:
