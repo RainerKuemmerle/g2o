@@ -397,9 +397,9 @@ int main(int argc, char** argv) {
     g2o::AbstractRobustKernelCreator::Ptr creator =
         g2o::RobustKernelFactory::instance().creator(robustKernel);
     cerr << "# Preparing robust error function ... ";
-    g2o::RobustKernelPtr robustKernel = creator->construct();
-    if (huberWidth > 0) robustKernel->setDelta(huberWidth);
     if (creator) {
+      g2o::RobustKernelPtr robustKernel = creator->construct();
+      if (huberWidth > 0) robustKernel->setDelta(huberWidth);
       if (nonSequential) {
         for (const auto& it : optimizer.edges()) {
           auto e = std::dynamic_pointer_cast<SparseOptimizer::Edge>(it);
@@ -631,11 +631,13 @@ int main(int argc, char** argv) {
 
     signal(SIGINT, sigquit_handler);
     int result = optimizer.optimize(maxIterations);
-    if (maxIterations > 0 && result == g2o::OptimizationAlgorithm::kFail) {
+    // optimize() returns 0 if solving the linear system failed
+    if (maxIterations > 0 && result <= 0) {
       cerr << "Cholesky failed, result might be invalid\n";
     } else if (computeMarginals) {
       std::vector<std::pair<int, int> > blockIndices;
       for (const auto& v : optimizer.activeVertices()) {
+        if (v->marginalized()) continue;
         if (v->hessianIndex() >= 0) {
           blockIndices.emplace_back(v->hessianIndex(), v->hessianIndex());
         }
@@ -646,6 +648,7 @@ int main(int argc, char** argv) {
       g2o::SparseBlockMatrix<Eigen::MatrixXd> spinv;
       if (optimizer.computeMarginals(spinv, blockIndices)) {
         for (const auto& v : optimizer.activeVertices()) {
+          if (v->marginalized()) continue;
           cerr << "Vertex id:" << v->id() << '\n';
           if (v->hessianIndex() >= 0) {
             cerr << "inv block :" << v->hessianIndex() << ", "
@@ -716,8 +719,8 @@ int main(int argc, char** argv) {
       std::ofstream os(statsFile.c_str());
       const g2o::BatchStatisticsContainer& bsc = optimizer.batchStatistics();
 
-      for (int i = 0; i < maxIterations; i++) {
-        os << bsc[i] << '\n';
+      for (const auto& statistics : bsc) {
+        os << statistics << '\n';
       }
       cerr << "done.\n";
     }
