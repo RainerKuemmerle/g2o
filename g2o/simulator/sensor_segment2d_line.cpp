@@ -103,7 +103,7 @@ void SensorSegment2DLine::sense(BaseRobot& robot, World& world) {
   robotPoseVertex_ = robotPoseVertex<PoseVertexType>(robot, world);
   for (const auto& it : world.objects()) {
     auto* o = dynamic_cast<WorldObjectType*>(it.get());
-    if (!o || isVisible(o)) continue;
+    if (!o || !isVisible(o)) continue;
     auto e = mkEdge(o);
     if (!e) continue;
     e->setMeasurementFromState();

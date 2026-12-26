@@ -46,6 +46,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Saving a `.g2o` file only stored six digits.
 - Loading a file could crash or read invalid memory for lines having only whitespace and for elements with a wrong number of values.
 - `EdgeLine2D` did not normalize the angle of the error.
+- Simulator: The line and the point-line sensor for 2D segments observed the segments which are not visible, and clipping a segment at the maximum range returned the wrong end point.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.
