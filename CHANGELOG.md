@@ -49,6 +49,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Simulator: The line and the point-line sensor for 2D segments observed the segments which are not visible, and clipping a segment at the maximum range returned the wrong end point.
 - Simulator: The measurements of the depth sensor had no noise.
 - Simulator: `Simulator3D` ignored the seed for some random numbers, moved by an uninitialized translation when turning at the border, and `sampleGaussian()` mixed values of different generators.
+- `StructureOnlySolver` accessed invalid memory for edges with more than two vertices.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.
