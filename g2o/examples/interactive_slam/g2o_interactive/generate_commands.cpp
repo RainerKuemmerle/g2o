@@ -48,13 +48,13 @@ struct IncrementalEdgesCompare {
     const auto* to2 = static_cast<const g2o::SparseOptimizer::Vertex*>(
         e2->vertices()[0].get());
 
-    int i11 = e1->vertices()[0]->id();
-    int i12 = e1->vertices()[1]->id();
+    auto i11 = e1->vertices()[0]->id();
+    auto i12 = e1->vertices()[1]->id();
     if (i11 > i12) {
       std::swap(i11, i12);
     }
-    int i21 = e2->vertices()[0]->id();
-    int i22 = e2->vertices()[1]->id();
+    auto i21 = e2->vertices()[0]->id();
+    auto i22 = e2->vertices()[1]->id();
     if (i21 > i22) {
       std::swap(i21, i22);
     }
@@ -163,13 +163,14 @@ int main(int argc, char** argv) {
     bool addNextEdge = true;
     bool freshlyOptimized = false;
     g2o::HyperGraph::VertexSet verticesAdded;
-    int maxInGraph = -1;
+    g2o::HyperGraph::IdType maxInGraph = -1;
     for (auto it = edges.begin(); it != edges.end(); ++it) {
       const std::shared_ptr<g2o::SparseOptimizer::Edge>& e = *it;
       bool optimize = false;
 
       if (addNextEdge && !optimizer.vertices().empty()) {
-        int idMax = (std::max)(e->vertices()[0]->id(), e->vertices()[1]->id());
+        const auto idMax =
+            (std::max)(e->vertices()[0]->id(), e->vertices()[1]->id());
         if (maxInGraph < idMax && !freshlyOptimized) {
           addNextEdge = false;
           optimize = true;
