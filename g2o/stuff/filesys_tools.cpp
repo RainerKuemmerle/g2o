@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <regex>
 #include <string_view>
+#include <system_error>
 
 namespace g2o {
 
@@ -80,8 +81,11 @@ std::vector<std::string> getFilesByPattern(std::string_view directory,
   };
 
   std::vector<std::string> result;
-  for (const auto& dir_entry :
-       std::filesystem::directory_iterator(std::filesystem::path(directory))) {
+  std::error_code error;
+  const std::filesystem::directory_iterator entries(
+      std::filesystem::path(directory), error);
+  if (error) return result;  // the directory does not exist or is not readable
+  for (const auto& dir_entry : entries) {
     if (dir_entry.is_regular_file() && match(dir_entry)) {
       result.emplace_back(dir_entry.path().string());
       continue;

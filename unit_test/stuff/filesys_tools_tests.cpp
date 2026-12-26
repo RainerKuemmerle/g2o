@@ -101,4 +101,7 @@ TEST(Stuff, GetFilesByPattern) {
       g2o::getFilesByPattern(directory, pattern);
   EXPECT_THAT(licenseFiles, SizeIs(3));
   EXPECT_THAT(licenseFiles, Each(ContainsRegex("license.*\\.txt$")));
+
+  EXPECT_THAT(g2o::getFilesByPattern("/directory/not/existing", pattern),
+              IsEmpty());
 }
