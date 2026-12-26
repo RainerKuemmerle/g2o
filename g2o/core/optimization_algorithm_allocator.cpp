@@ -62,11 +62,8 @@ std::unique_ptr<OptimizationAlgorithm> OptimizationAlgorithmAllocator::allocate(
           "Requested Dogleg algorithm but no suitable linear solver provided");
       return nullptr;
     }
-    // cast to BlockSolver to construct the dogleg solver
-    auto block_solver = std::unique_ptr<BlockSolverBase>(
-        static_cast<BlockSolverBase*>(solver.release()));
     return std::unique_ptr<OptimizationAlgorithm>(
-        new OptimizationAlgorithmDogleg(std::move(block_solver)));
+        new OptimizationAlgorithmDogleg(std::move(solver)));
   }
 
   return nullptr;

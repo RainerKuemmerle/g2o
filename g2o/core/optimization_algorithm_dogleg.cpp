@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 #include "Eigen/Core"
@@ -46,9 +47,20 @@
 
 namespace g2o {
 
+namespace {
+Solver& requireBlockSolver(Solver* solver) {
+  if (!dynamic_cast<BlockSolverBase*>(solver)) {
+    throw std::invalid_argument(
+        "OptimizationAlgorithmDogleg requires a solver derived from "
+        "BlockSolverBase");
+  }
+  return *solver;
+}
+}  // namespace
+
 OptimizationAlgorithmDogleg::OptimizationAlgorithmDogleg(
-    std::unique_ptr<BlockSolverBase> solver)
-    : OptimizationAlgorithmWithHessian(*solver),
+    std::unique_ptr<Solver> solver)
+    : OptimizationAlgorithmWithHessian(requireBlockSolver(solver.get())),
       maxTrialsAfterFailure_(properties_.makeProperty<Property<int>>(
           "maxTrialsAfterFailure", 100)),
       userDeltaInit_(

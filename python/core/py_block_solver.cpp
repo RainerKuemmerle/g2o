@@ -79,9 +79,6 @@ class PyBlockSolver : public PyBlockSolverBase {
             std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
 
   std::unique_ptr<Solver> solver() override { return std::move(block_solver); };
-  std::unique_ptr<BlockSolverBase> base_solver() override {
-    return std::move(block_solver);
-  };
 };
 
 template <typename BlockSolverT>
