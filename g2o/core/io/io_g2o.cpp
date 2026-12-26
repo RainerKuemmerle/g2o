@@ -27,6 +27,7 @@
 #include "g2o/core/io/io_g2o.h"
 
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -228,6 +229,10 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
 bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
   Factory& factory = Factory::instance();
 
+  // store the values without loss
+  const std::streamsize previous_precision =
+      output.precision(std::numeric_limits<double>::max_digits10);
+
   for (const auto& param : graph.parameters()) {
     output << param.tag << " " << param.id << " " << param.value << '\n';
   }
@@ -278,6 +283,7 @@ bool IoG2O::save(std::ostream& output, const AbstractGraph& graph) {
     output << "FIX " << graph.fixed() << '\n';
   }
 
+  output.precision(previous_precision);
   return output.good();
 }
 

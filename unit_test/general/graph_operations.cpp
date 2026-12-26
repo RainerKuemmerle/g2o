@@ -1178,3 +1178,30 @@ TEST(General, AddEdgeWithMissingParameter) {
   EXPECT_FALSE(optimizer->addEdge(e));
   EXPECT_THAT(optimizer->edges(), IsEmpty());
 }
+
+TEST(General, SaveTextWithoutLoss) {
+  const g2o::Vector3 estimate(456789.123456, 5432100.987654, 0.123456789);
+  g2o::SparseOptimizer optimizer;
+  auto v0 = std::make_shared<g2o::VertexSE2>();
+  v0->setId(0);
+  v0->setEstimate(g2o::SE2(estimate));
+  auto v1 = std::make_shared<g2o::VertexSE2>();
+  v1->setId(1);
+  optimizer.addVertex(v0);
+  optimizer.addVertex(v1);
+  auto e = std::make_shared<g2o::EdgeSE2>();
+  e->setVertex(0, v0);
+  e->setVertex(1, v1);
+  optimizer.addEdge(e);
+
+  std::stringstream buffer;
+  const auto precision = buffer.precision();
+  ASSERT_TRUE(optimizer.save(buffer));
+  EXPECT_EQ(precision, buffer.precision());
+
+  g2o::SparseOptimizer loaded;
+  ASSERT_TRUE(loaded.load(buffer));
+  const auto v = std::static_pointer_cast<g2o::VertexSE2>(loaded.vertex(0));
+  ASSERT_NE(nullptr, v);
+  EXPECT_EQ(estimate, v->estimate().toVector());
+}
