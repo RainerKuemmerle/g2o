@@ -343,7 +343,7 @@ template <int D, typename E, typename... VertexTypes>
 template <std::size_t... Ints>
 bool BaseFixedSizedEdge<D, E, VertexTypes...>::allVerticesFixedNs(
     std::index_sequence<Ints...>) const {
-  return (... && vertexXn<Ints>()->fixed());
+  return (... && vertexXnRaw<Ints>()->fixed());
 }
 
 template <int D, typename E, typename... VertexTypes>
@@ -399,7 +399,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::
   constexpr auto kFromId = N;
   constexpr auto kToId = N + M + 1;
   assert(kFromId < kToId && "Index mixed up");
-  auto to = vertexXn<kToId>();
+  auto* to = vertexXnRaw<kToId>();
   if (!to->fixed()) {
     const auto& B = std::get<kToId>(jacobianOplus_);
     constexpr auto kK = internal::pair_to_index(kFromId, kToId);
@@ -419,11 +419,12 @@ template <int D, typename E, typename... VertexTypes>
 template <int N>
 void BaseFixedSizedEdge<D, E, VertexTypes...>::constructQuadraticFormN(
     const InformationType& omega, const ErrorVector& weightedError) {
-  auto from = vertexXn<N>();
+  auto* from = vertexXnRaw<N>();
   const auto& A = std::get<N>(jacobianOplus_);
 
   if (!(from->fixed())) {
-    const auto AtO = A.transpose() * omega;
+    // evaluate the product, as it is used several times
+    const auto AtO = (A.transpose() * omega).eval();
     {
       internal::QuadraticFormLock lck(*from);
       (void)lck;

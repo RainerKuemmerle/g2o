@@ -26,6 +26,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 ### Changed
 
 - Computing marginals is faster, in particular if only a few blocks are requested.
+- Building the linear system is faster for edges with a fixed number of vertices.
 
 ### Fixed
 
