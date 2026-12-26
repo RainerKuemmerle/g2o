@@ -80,6 +80,7 @@ void SensorPointXYZDepth::sense(BaseRobot& robot, World& world) {
     e->setParameterId(0, offsetParam_->id());
     world.graph().addEdge(e);
     e->setMeasurementFromState();
+    addNoise(e.get());
   }
 }
 
