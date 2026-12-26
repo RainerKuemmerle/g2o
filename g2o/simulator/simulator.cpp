@@ -30,9 +30,16 @@
 #include <unordered_set>
 
 #include "g2o/core/estimate_propagator.h"
+#include "g2o/core/factory.h"
 #include "g2o/core/optimizable_graph.h"
 
 namespace g2o {
+
+// Register the types and their caches also if linking static libraries
+G2O_USE_TYPE_GROUP(slam2d);
+G2O_USE_TYPE_GROUP(slam2d_segment);
+G2O_USE_TYPE_GROUP(slam3d);
+G2O_USE_TYPE_GROUP(slam3d_addons);
 
 namespace {
 class SimulationEstimatePropagatorCost : public EstimatePropagatorCostBase {
