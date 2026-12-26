@@ -88,13 +88,7 @@ void SparseOptimizerTerminateAction::setMaxIterations(int maxit) {
 
 void SparseOptimizerTerminateAction::setOptimizerStopFlag(
     const SparseOptimizer* optimizer, bool stop) {
-  if (optimizer->forceStopFlag()) {
-    *(optimizer->forceStopFlag()) = stop;
-  } else {
-    auxTerminateFlag_ = stop;
-    const_cast<SparseOptimizer*>(optimizer)->setForceStopFlag(
-        &auxTerminateFlag_);
-  }
+  const_cast<SparseOptimizer*>(optimizer)->setForceStop(stop);
 }
 
 }  // namespace g2o

@@ -102,3 +102,33 @@ TEST(General, ClearAndRedo) {
     mOptimizer.clear();
   }
 }
+
+TEST(General, DestroyTerminateAction) {
+  std::unique_ptr<g2o::SparseOptimizer> optimizer =
+      g2o::internal::createOptimizerForTests();
+  for (int i = 0; i < 2; ++i) {
+    auto v = std::make_shared<g2o::VertexSE3>();
+    v->setId(i);
+    v->setFixed(i == 0);
+    optimizer->addVertex(v);
+  }
+  auto e = std::make_shared<g2o::EdgeSE3>();
+  e->setVertex(0, optimizer->vertex(0));
+  e->setVertex(1, optimizer->vertex(1));
+  e->setMeasurement(g2o::Isometry3(Eigen::Translation<double, 3>(1, 0, 0)));
+  optimizer->addEdge(e);
+
+  auto action = std::make_shared<g2o::SparseOptimizerTerminateAction>();
+  action->setMaxIterations(1);
+  optimizer->addPostIterationAction(action);
+  ASSERT_TRUE(optimizer->initializeOptimization());
+  EXPECT_EQ(2, optimizer->optimize(10));
+  EXPECT_TRUE(optimizer->terminate());
+
+  // The optimizer does neither refer to the action nor is it still stopped
+  optimizer->removePostIterationAction(action);
+  action.reset();
+  EXPECT_EQ(nullptr, optimizer->forceStopFlag());
+  EXPECT_EQ(5, optimizer->optimize(5));
+  EXPECT_FALSE(optimizer->terminate());
+}
