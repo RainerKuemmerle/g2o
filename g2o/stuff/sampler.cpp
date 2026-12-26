@@ -44,8 +44,13 @@ double sampleUniform(double min, double max, std::mt19937* generator) {
 }
 
 double sampleGaussian(std::mt19937* generator) {
+  if (generator) {
+    // The distribution caches a value. Sharing it would return values drawn
+    // from another generator.
+    std::normal_distribution<double> sampler(0., 1.);
+    return sampler(*generator);
+  }
   static std::normal_distribution<double> _univariateSampler(0., 1.);
-  if (generator) return _univariateSampler(*generator);
   return _univariateSampler(_gen_real);
 }
 
