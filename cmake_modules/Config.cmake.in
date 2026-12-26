@@ -1,17 +1,25 @@
 include(CMakeFindDependencyMacro)
 
-if (@G2O_HAVE_OPENGL@)
-  find_dependency(OpenGL)
-endif()
 find_dependency(Eigen3)
 
+# The targets for the visualization link against Qt
 if (@G2O_HAVE_OPENGL@)
-  find_dependency(OpenGL)
+  find_dependency(Qt6 COMPONENTS Widgets OpenGLWidgets)
 endif()
 
 # Find spdlog if g2o was build with support for it
 if (@G2O_HAVE_LOGGING@)
   find_dependency(spdlog)
+endif()
+
+# A static library requires its private dependencies for linking
+if (NOT @G2O_SHARED_LIBS@)
+  if (@G2O_HAVE_CHOLMOD@)
+    find_dependency(CHOLMOD)
+  endif()
+  if (@G2O_HAVE_JSON@)
+    find_dependency(nlohmann_json)
+  endif()
 endif()
 
 # Only include the targets export file if it exists (for installed builds)
