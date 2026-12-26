@@ -87,6 +87,8 @@ class BaseParameter : public Parameter {
   };
 
   bool setParameterData(const std::vector<double>& data) override {
+    const int dim = parameterDimension();
+    if (dim >= 0 && static_cast<int>(data.size()) != dim) return false;
     VectorX::ConstMapType data_vector(data.data(), data.size());
     setParam(TypeTraits<ParameterType>::fromVector(data_vector));
     return true;
