@@ -203,8 +203,8 @@ int create_sphere(int argc, char** argv) {
     e->initialEstimate(aux, to.get());
   }
 
-  const std::string vertexTag = Factory::instance()->tag(vertices[0].get());
-  const std::string edgeTag = Factory::instance()->tag(edges[0].get());
+  const std::string vertexTag = Factory::instance().tag(vertices[0].get());
+  const std::string edgeTag = Factory::instance().tag(edges[0].get());
 
   g2o::AbstractGraph output;
   for (auto& vertex : vertices) {

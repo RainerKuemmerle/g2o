@@ -48,12 +48,12 @@ G2O_USE_OPTIMIZATION_LIBRARY(structure_only);
 G2O_USE_OPTIMIZATION_LIBRARY(slam2d_linear);
 
 TEST(AlgorithmFactory, ContainsBasicSolvers) {
-  g2o::OptimizationAlgorithmFactory* factory =
+  g2o::OptimizationAlgorithmFactory& factory =
       g2o::OptimizationAlgorithmFactory::instance();
 
   // collect all names
   std::set<std::string> names;
-  for (const auto& creator : factory->creatorList()) {
+  for (const auto& creator : factory.creatorList()) {
     names.insert(creator->property().name);
   }
 
@@ -62,35 +62,35 @@ TEST(AlgorithmFactory, ContainsBasicSolvers) {
 }
 
 TEST(AlgorithmFactory, AllocatingSolver) {
-  g2o::OptimizationAlgorithmFactory* factory =
+  g2o::OptimizationAlgorithmFactory& factory =
       g2o::OptimizationAlgorithmFactory::instance();
 
-  for (const auto& creator : factory->creatorList()) {
+  for (const auto& creator : factory.creatorList()) {
     g2o::OptimizationAlgorithmProperty solverProperty;
     const std::string& name = creator->property().name;
 
-    auto algo = factory->construct(name, solverProperty);
+    auto algo = factory.construct(name, solverProperty);
     ASSERT_NE(nullptr, algo) << "Cannot allocate solver " << name;
   }
 }
 
 TEST(AlgorithmFactory, AllocatingInvalidReturnsNull) {
-  g2o::OptimizationAlgorithmFactory* factory =
+  g2o::OptimizationAlgorithmFactory& factory =
       g2o::OptimizationAlgorithmFactory::instance();
 
   const std::string name("xyz_supper_solver");
   g2o::OptimizationAlgorithmProperty solverProperty;
-  auto algo = factory->construct(name, solverProperty);
+  auto algo = factory.construct(name, solverProperty);
   ASSERT_EQ(nullptr, algo) << "Allocated a solver " << name;
 }
 
 TEST(AlgorithmFactory, PrintSolverProperties) {
-  g2o::OptimizationAlgorithmFactory* factory =
+  g2o::OptimizationAlgorithmFactory& factory =
       g2o::OptimizationAlgorithmFactory::instance();
 
   const std::string name("gn_var");
   g2o::OptimizationAlgorithmProperty solverProperty;
-  auto algo = factory->construct(name, solverProperty);
+  auto algo = factory.construct(name, solverProperty);
   ASSERT_NE(nullptr, algo) << "Did not manager to allocate solver " << name;
 
   std::stringstream solverPropertyStream;
@@ -99,17 +99,17 @@ TEST(AlgorithmFactory, PrintSolverProperties) {
 }
 
 TEST(AlgorithmFactory, ListsAllSolvers) {
-  g2o::OptimizationAlgorithmFactory* factory =
+  g2o::OptimizationAlgorithmFactory& factory =
       g2o::OptimizationAlgorithmFactory::instance();
 
   // collect all names
   std::set<std::string> names;
-  for (const auto& creator : factory->creatorList()) {
+  for (const auto& creator : factory.creatorList()) {
     names.insert(creator->property().name);
   }
 
   std::stringstream listSolverOutput;
-  factory->listSolvers(listSolverOutput);
+  factory.listSolvers(listSolverOutput);
 
   // read back the output
   std::set<std::string> solversOnOutput;

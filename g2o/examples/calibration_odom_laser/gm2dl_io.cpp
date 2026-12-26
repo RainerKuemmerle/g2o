@@ -167,7 +167,7 @@ bool Gm2dlIO::writeGm2dl(const std::string& filename,
   if (!fout.good()) {
     return false;
   }
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
 
   for (const auto& it : optimizer.vertices()) {
     auto* v = static_cast<OptimizableGraph::Vertex*>(it.second.get());
@@ -178,7 +178,7 @@ bool Gm2dlIO::writeGm2dl(const std::string& filename,
     fout << '\n';
     for (const auto& data : v->userData()) {
       // writing the data via the factory
-      const std::string tag = factory->tag(data.get());
+      const std::string tag = factory.tag(data.get());
       if (tag.empty()) continue;
       fout << tag << " ";
       data->write(fout);
@@ -208,7 +208,7 @@ bool Gm2dlIO::writeGm2dl(const std::string& filename,
            << m(2, 2) << " " << m(0, 2) << " " << m(1, 2);
       fout << '\n';
     } else {
-      // std::cerr << "Strange Edge Type: " << factory->tag(e) << std::endl;
+      // std::cerr << "Strange Edge Type: " << factory.tag(e) << std::endl;
     }
   }
 

@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
   CLI11_PARSE(app, argc, argv);
 
   if (listTypes) {
-    g2o::Factory::instance()->printRegisteredTypes(std::cout, true);
+    g2o::Factory::instance().printRegisteredTypes(std::cout, true);
   }
 
   g2o::SparseOptimizer optimizer;

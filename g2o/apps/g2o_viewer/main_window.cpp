@@ -211,7 +211,7 @@ void MainWindow::updateDisplayedSolvers() {
   coOptimizer->clear();
   knownSolvers_.clear();
   const g2o::OptimizationAlgorithmFactory::CreatorList& knownSolvers =
-      g2o::OptimizationAlgorithmFactory::instance()->creatorList();
+      g2o::OptimizationAlgorithmFactory::instance().creatorList();
 
   std::string varName;
   for (const auto& knownSolver : knownSolvers) {
@@ -316,9 +316,9 @@ bool MainWindow::allocateSolver(bool& allocatedNewSolver) {
   const QString strSolver = coOptimizer->currentText();
 
   // create the new algorithm
-  g2o::OptimizationAlgorithmFactory* solverFactory =
+  g2o::OptimizationAlgorithmFactory& solverFactory =
       g2o::OptimizationAlgorithmFactory::instance();
-  viewer->graph->setAlgorithm(solverFactory->construct(
+  viewer->graph->setAlgorithm(solverFactory.construct(
       strSolver.toStdString(), currentOptimizationAlgorithmProperty_));
 
   lastSolver_ = currentIndex;
@@ -356,7 +356,7 @@ void MainWindow::setRobustKernel() {
   if (robustKernel) {
     const QString strRobustKernel = coRobustKernel->currentText();
     const g2o::AbstractRobustKernelCreator::Ptr creator =
-        g2o::RobustKernelFactory::instance()->creator(
+        g2o::RobustKernelFactory::instance().creator(
             strRobustKernel.toStdString());
     if (!creator) {
       std::cerr << strRobustKernel.toStdString()
@@ -480,7 +480,7 @@ void MainWindow::on_actionSave_Viewer_State_triggered(bool) {
 void MainWindow::updateRobustKernels() {
   coRobustKernel->clear();
   std::vector<std::string> kernels;
-  g2o::RobustKernelFactory::instance()->fillKnownKernels(kernels);
+  g2o::RobustKernelFactory::instance().fillKnownKernels(kernels);
   for (auto& kernel : kernels) {
     coRobustKernel->addItem(QString::fromStdString(kernel));
   }

@@ -60,7 +60,7 @@ void G2oQGLViewer::draw() {
   if (!graph) return;
 
   if (drawActions_ == nullptr) {
-    drawActions_ = HyperGraphActionLibrary::instance()->actionByName("draw");
+    drawActions_ = HyperGraphActionLibrary::instance().actionByName("draw");
   }
 
   if (!drawActions_) {  // avoid segmentation fault in release build

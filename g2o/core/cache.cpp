@@ -69,8 +69,8 @@ std::shared_ptr<Cache> CacheContainer::findCache(const Cache::CacheKey& key) {
 }
 
 std::shared_ptr<Cache> CacheContainer::createCache(const Cache::CacheKey& key) {
-  Factory* f = Factory::instance();
-  std::shared_ptr<HyperGraph::HyperGraphElement> e = f->construct(key.type());
+  Factory& f = Factory::instance();
+  std::shared_ptr<HyperGraph::HyperGraphElement> e = f.construct(key.type());
   if (!e) {
     G2O_ERROR("fatal error in creating cache of type {}", key.type());
     return nullptr;

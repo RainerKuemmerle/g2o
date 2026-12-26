@@ -33,14 +33,9 @@
 
 namespace g2o {
 
-std::unique_ptr<RobustKernelFactory> RobustKernelFactory::factoryInstance_;
-
-RobustKernelFactory* RobustKernelFactory::instance() {
-  if (factoryInstance_ == nullptr) {
-    factoryInstance_.reset(new RobustKernelFactory);
-  }
-
-  return factoryInstance_.get();
+RobustKernelFactory& RobustKernelFactory::instance() {
+  static RobustKernelFactory instance;
+  return instance;
 }
 
 void RobustKernelFactory::registerRobustKernel(
@@ -84,11 +79,6 @@ void RobustKernelFactory::fillKnownKernels(
     std::vector<std::string>& types) const {
   types.clear();
   for (const auto& it : creator_) types.push_back(it.first);
-}
-
-void RobustKernelFactory::destroy() {
-  std::unique_ptr<RobustKernelFactory> aux;
-  factoryInstance_.swap(aux);
 }
 
 }  // namespace g2o

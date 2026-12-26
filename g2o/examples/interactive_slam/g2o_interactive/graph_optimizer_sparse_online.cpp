@@ -168,7 +168,7 @@ bool SparseOptimizerOnline::updateInitialization(HyperGraph::VertexSet& vset,
 
 bool SparseOptimizerOnline::initSolver(int dimension, int /*batchEveryN*/) {
   slamDimension = dimension;
-  OptimizationAlgorithmFactory* solverFactory =
+  OptimizationAlgorithmFactory& solverFactory =
       OptimizationAlgorithmFactory::instance();
   OptimizationAlgorithmProperty solverProperty;
   if (usePcg_) {
@@ -180,10 +180,10 @@ bool SparseOptimizerOnline::initSolver(int dimension, int /*batchEveryN*/) {
   } else {
     if (dimension == 3) {
       setAlgorithm(
-          solverFactory->construct("gn_fix3_2_cholmod", solverProperty));
+          solverFactory.construct("gn_fix3_2_cholmod", solverProperty));
     } else {
       setAlgorithm(
-          solverFactory->construct("gn_fix6_3_cholmod", solverProperty));
+          solverFactory.construct("gn_fix6_3_cholmod", solverProperty));
     }
   }
 

@@ -74,11 +74,11 @@ std::shared_ptr<OptimizableGraph::Vertex> kNonExistantVertex(nullptr);
 void saveUserData(AbstractGraph::AbstractGraphElement& graph_element,
                   const HyperGraph::DataContainer::DataVector& data) {
   if (data.empty()) return;
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
 
   // write the data packet for the vertex
   for (const auto& d : data) {
-    const std::string tag = factory->tag(d.get());
+    const std::string tag = factory.tag(d.get());
     if (tag.empty()) continue;
     std::stringstream buffer;
     d->write(buffer);
@@ -87,8 +87,8 @@ void saveUserData(AbstractGraph::AbstractGraphElement& graph_element,
 }
 
 bool saveParameter(AbstractGraph& abstract_graph, Parameter* p) {
-  Factory* factory = Factory::instance();
-  const std::string tag = factory->tag(p);
+  Factory& factory = Factory::instance();
+  const std::string tag = factory.tag(p);
   if (tag.empty()) return false;
   std::vector<double> data;
   p->getParameterData(data);
@@ -109,12 +109,12 @@ bool saveParameters(g2o::AbstractGraph& abstract_graph,
 void addDataToGraphElement(
     HyperGraph::DataContainer& dataContainer,
     const std::vector<AbstractGraph::AbstractData>& data_vector) {
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
 
   const HyperGraph::GraphElemBitset elemDataBitset(1 << HyperGraph::kHgetData);
   for (const auto& abstract_data : data_vector) {
     const std::shared_ptr<HyperGraph::HyperGraphElement> element =
-        factory->construct(abstract_data.tag, elemDataBitset);
+        factory.construct(abstract_data.tag, elemDataBitset);
     if (!element) {
       G2O_WARN("{} could not be constructed as data", abstract_data.tag);
       continue;
@@ -360,7 +360,7 @@ void OptimizableGraph::forEachVertex(
 }
 
 bool OptimizableGraph::load(std::istream& is, io::Format format) {
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
 
   g2o::AbstractGraph abstract_graph;
   bool load_status = abstract_graph.load(is, format);
@@ -376,7 +376,7 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
       1 << HyperGraph::kHgetParameter);
   for (const auto& abstract_param : abstract_graph.parameters()) {
     const std::shared_ptr<HyperGraph::HyperGraphElement> pelement =
-        factory->construct(abstract_param.tag, elemParamBitset);
+        factory.construct(abstract_param.tag, elemParamBitset);
     if (!pelement) {
       G2O_WARN("{} could not be constructed as parameter", abstract_param.tag);
       continue;
@@ -400,7 +400,7 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
       1 << HyperGraph::kHgetVertex);
   for (const auto& abstract_vertex : abstract_graph.vertices()) {
     const std::shared_ptr<HyperGraph::HyperGraphElement> graph_element =
-        factory->construct(abstract_vertex.tag, elemVertexBitset);
+        factory.construct(abstract_vertex.tag, elemVertexBitset);
     if (!graph_element) {
       G2O_WARN("{} could not be constructed as vertex", abstract_vertex.tag);
       continue;
@@ -426,7 +426,7 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
   const HyperGraph::GraphElemBitset elemEdgeBitset(1 << HyperGraph::kHgetEdge);
   for (const auto& abstract_edge : abstract_graph.edges()) {
     const std::shared_ptr<HyperGraph::HyperGraphElement> graph_element =
-        factory->construct(abstract_edge.tag, elemEdgeBitset);
+        factory.construct(abstract_edge.tag, elemEdgeBitset);
     if (!graph_element) {
       G2O_WARN("{} could not be constructed as edge", abstract_edge.tag);
       continue;
@@ -597,7 +597,7 @@ int OptimizableGraph::maxDimension() const {
 }
 
 void OptimizableGraph::setRenamedTypesFromString(const std::string& types) {
-  Factory* factory = Factory::instance();
+  Factory& factory = Factory::instance();
   const std::vector<std::string> typesMap = strSplit(types, ",");
   for (const auto& i : typesMap) {
     const std::vector<std::string> m = strSplit(i, "=");
@@ -607,7 +607,7 @@ void OptimizableGraph::setRenamedTypesFromString(const std::string& types) {
     }
     const std::string typeInFile = trim(m[0]);
     const std::string loadedType = trim(m[1]);
-    if (!factory->knowsTag(loadedType)) {
+    if (!factory.knowsTag(loadedType)) {
       G2O_ERROR("unknown type {}", loadedType);
       continue;
     }
@@ -702,8 +702,8 @@ bool OptimizableGraph::removePostIterationAction(
 
 bool OptimizableGraph::saveVertex(AbstractGraph& abstract_graph,
                                   OptimizableGraph::Vertex* v) {
-  Factory* factory = Factory::instance();
-  const std::string tag = factory->tag(v);
+  Factory& factory = Factory::instance();
+  const std::string tag = factory.tag(v);
   if (tag.empty()) {
     G2O_WARN("Got empty tag for vertex {} while saving", v->id());
     return false;
@@ -720,8 +720,8 @@ bool OptimizableGraph::saveVertex(AbstractGraph& abstract_graph,
 
 bool OptimizableGraph::saveEdge(AbstractGraph& abstract_graph,
                                 OptimizableGraph::Edge* e) {
-  Factory* factory = Factory::instance();
-  const std::string tag = factory->tag(e);
+  Factory& factory = Factory::instance();
+  const std::string tag = factory.tag(e);
   if (tag.empty()) {
     G2O_WARN("Got empty tag for edge while saving");
     return false;

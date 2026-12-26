@@ -79,10 +79,7 @@ class G2O_CORE_API OptimizationAlgorithmFactory {
       std::list<std::shared_ptr<AbstractOptimizationAlgorithmCreator>>;
 
   //! return the instance
-  static OptimizationAlgorithmFactory* instance();
-
-  //! free the instance
-  static void destroy();
+  static OptimizationAlgorithmFactory& instance();
 
   OptimizationAlgorithmFactory(OptimizationAlgorithmFactory const&) = delete;
   OptimizationAlgorithmFactory& operator=(OptimizationAlgorithmFactory const&) =
@@ -121,9 +118,6 @@ class G2O_CORE_API OptimizationAlgorithmFactory {
   [[nodiscard]] CreatorList::const_iterator findSolver(
       const std::string& name) const;
   CreatorList::iterator findSolver(const std::string& name);
-
- private:
-  static std::unique_ptr<OptimizationAlgorithmFactory> factoryInstance_;
 };
 
 class G2O_CORE_API RegisterOptimizationAlgorithmProxy {

@@ -67,8 +67,8 @@ int main(int argc, char** argv) {
   // allocate the solver
   g2o::OptimizationAlgorithmProperty solverProperty;
   optimizer.setAlgorithm(
-      g2o::OptimizationAlgorithmFactory::instance()->construct("lm_var",
-                                                               solverProperty));
+      g2o::OptimizationAlgorithmFactory::instance().construct("lm_var",
+                                                              solverProperty));
 
   std::ifstream ifs(inputFilename.c_str());
   if (!ifs) {

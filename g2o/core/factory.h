@@ -61,13 +61,10 @@ class G2O_CORE_API Factory {
     int error_dimension_at_compile_time = -1;
   };
   //! return the instance
-  static Factory* instance();
+  static Factory& instance();
 
   Factory(Factory const&) = delete;
   Factory& operator=(Factory const&) = delete;
-
-  //! free the instance
-  static void destroy();
 
   /**
    * register a tag for a specific creator
@@ -128,9 +125,6 @@ class G2O_CORE_API Factory {
 
   CreatorMap creator_;   ///< look-up map for the existing creators
   TagLookup tagLookup_;  ///< reverse look-up, class name to tag
-
- private:
-  static std::unique_ptr<Factory> factoryInstance_;
 };
 
 template <typename T>
@@ -141,7 +135,7 @@ class RegisterTypeProxy {
     std::cout << __FUNCTION__ << ": Registering " << name << " of type "
               << typeid(T).name() << std::endl;
 #endif
-    Factory::instance()->registerType(
+    Factory::instance().registerType(
         name, std::make_unique<HyperGraphElementCreator<T>>());
   }
 };
