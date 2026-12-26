@@ -1,5 +1,7 @@
 """Tests for g2o simulator Python bindings."""
 
+import gc
+
 # g2o will be available after conftest.py sets sys.path
 import g2opy as g2o
 
@@ -91,3 +93,23 @@ def test_simulator2d_config_constructor():
 
     assert len(simulator.graph().vertices()) > 0
     assert len(simulator.graph().edges()) > 0
+
+
+def test_graph_keeps_simulator_alive():
+    """The graph is owned by the simulator, which has to outlive the graph."""
+
+    def simulate():
+        simulator = g2o.Simulator2D()
+        simulator.config.sim_steps = 5
+        simulator.config.has_odom = True
+        simulator.setup()
+        simulator.simulate()
+        return simulator.graph(), simulator.world()
+
+    graph, world = simulate()
+    gc.collect()
+    num_vertices = len(graph.vertices())
+    assert num_vertices > 0
+    del graph
+    gc.collect()
+    assert len(world.graph().vertices()) == num_vertices
