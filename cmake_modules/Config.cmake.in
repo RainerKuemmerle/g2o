@@ -15,6 +15,14 @@ endif()
 # A static library requires its private dependencies for linking
 if (NOT @G2O_SHARED_LIBS@)
   if (@G2O_HAVE_CHOLMOD@)
+    # The package of CHOLMOD looks for the OpenMP flags of the C compiler
+    get_property(_g2o_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
+    if (NOT "C" IN_LIST _g2o_languages)
+      set(${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
+      set(${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE
+        "The static libraries of g2o use CHOLMOD, which requires the language C. Add C to the LANGUAGES of your project().")
+      return()
+    endif()
     find_dependency(CHOLMOD)
   endif()
   if (@G2O_HAVE_JSON@)
