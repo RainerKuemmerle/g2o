@@ -31,7 +31,9 @@
 #include "gmock/gmock.h"
 
 #include "g2o/core/optimization_algorithm.h"
+#include "g2o/core/optimization_algorithm_dogleg.h"
 #include "g2o/core/optimization_algorithm_factory.h"
+#include "g2o/core/solver.h"
 #include "g2o/stuff/string_tools.h"
 
 #if defined G2O_HAVE_CHOLMOD
@@ -46,6 +48,42 @@ G2O_USE_OPTIMIZATION_LIBRARY(dense);
 G2O_USE_OPTIMIZATION_LIBRARY(pcg);
 G2O_USE_OPTIMIZATION_LIBRARY(structure_only);
 G2O_USE_OPTIMIZATION_LIBRARY(slam2d_linear);
+
+namespace {
+//! a solver which is not a block solver
+class NoBlockSolver : public g2o::Solver {
+ public:
+  bool init(g2o::SparseOptimizer*, bool) override { return false; }
+  bool buildStructure(bool) override { return false; }
+  bool updateStructure(const g2o::HyperGraph::VertexContainer&,
+                       const g2o::HyperGraph::EdgeSet&) override {
+    return false;
+  }
+  bool buildSystem() override { return false; }
+  bool solve() override { return false; }
+  bool computeMarginals(g2o::SparseBlockMatrix<g2o::MatrixX>&,
+                        const std::vector<std::pair<int, int>>&) override {
+    return false;
+  }
+  bool setLambda(double, bool) override { return false; }
+  void restoreDiagonal() override {}
+  bool schur() override { return false; }
+  void setSchur(bool) override {}
+  void setWriteDebug(bool) override {}
+  [[nodiscard]] bool writeDebug() const override { return false; }
+  [[nodiscard]] bool saveHessian(const std::string&) const override {
+    return false;
+  }
+};
+}  // namespace
+
+TEST(Dogleg, RequiresBlockSolver) {
+  EXPECT_THROW(
+      g2o::OptimizationAlgorithmDogleg(std::make_unique<NoBlockSolver>()),
+      std::invalid_argument);
+  EXPECT_THROW(g2o::OptimizationAlgorithmDogleg(nullptr),
+               std::invalid_argument);
+}
 
 TEST(AlgorithmFactory, ContainsBasicSolvers) {
   g2o::OptimizationAlgorithmFactory& factory =

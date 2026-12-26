@@ -23,7 +23,6 @@ class PyBlockSolverBase {
  public:
   virtual ~PyBlockSolverBase() = default;
   virtual std::unique_ptr<Solver> solver() = 0;
-  virtual std::unique_ptr<BlockSolverBase> base_solver() = 0;
 };
 
 void declareBlockSolver(py::module_& m);

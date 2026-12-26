@@ -37,7 +37,7 @@
 
 namespace g2o {
 
-class BlockSolverBase;
+class Solver;
 template <typename T>
 class Property;
 
@@ -53,8 +53,11 @@ class G2O_CORE_API OptimizationAlgorithmDogleg
   /**
    * construct the Dogleg algorithm, which will use the given Solver for solving
    * the linearized system.
+   *
+   * @throws std::invalid_argument if solver is not derived from
+   * BlockSolverBase, which is required by this algorithm.
    */
-  explicit OptimizationAlgorithmDogleg(std::unique_ptr<BlockSolverBase> solver);
+  explicit OptimizationAlgorithmDogleg(std::unique_ptr<Solver> solver);
   ~OptimizationAlgorithmDogleg() = default;
 
   SolverResult solve(int iteration, bool online = false) override;
@@ -92,7 +95,7 @@ class G2O_CORE_API OptimizationAlgorithmDogleg
   int lastNumTries_ = 0;
 
  private:
-  std::unique_ptr<BlockSolverBase> m_solver_;
+  std::unique_ptr<Solver> m_solver_;
 };
 
 }  // namespace g2o

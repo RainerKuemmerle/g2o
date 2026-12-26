@@ -39,7 +39,7 @@ void declareOptimizationAlgorithm(py::module_& m) {
   py::class_<OptimizationAlgorithmDogleg, OptimizationAlgorithmWithHessian>(
       m, "OptimizationAlgorithmDogleg")
       .def(py::new_([](PyBlockSolverBase& blockSolver) {
-        auto solver = blockSolver.base_solver();
+        auto solver = blockSolver.solver();
         return new OptimizationAlgorithmDogleg(std::move(solver));
       }));
 
