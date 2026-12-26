@@ -30,6 +30,9 @@
 #include "g2o/config.h"
 
 #ifdef G2O_HAVE_JSON
+#include <stdexcept>
+#include <string>
+
 #include "nlohmann/json.hpp"
 
 #include "g2o/core/abstract_graph.h"
@@ -136,22 +139,25 @@ inline void from_json(const nlohmann::json& j,
 namespace json {
 
 /**
- * @brief Versions of the IO API for the graph. Currently not stored.
+ * @brief Version of the format, stored along with the graph.
+ *
+ * Has to be incremented if a file cannot be read by the previous version.
+ * Version 0: The version is not stored, otherwise the same as version 1.
  */
-enum class IoVersions {
-  kGraph = 0,
-  kData = 0,
-  kParameter = 0,
-  kGraphElement = 0,
-  kVertex = 0,
-  kEdge = 0,
-};
+constexpr int kFormatVersion = 1;
 
 inline AbstractGraph fromJson(const nlohmann::json& json) {
-  const nlohmann::json& json_graph = json["graph"];
+  int version = 0;
+  internal::get_to_if_exists(json, "version", version);
+  if (version < 0 || version > kFormatVersion) {
+    throw std::runtime_error("Unsupported version " + std::to_string(version) +
+                             " of the format, supported up to version " +
+                             std::to_string(kFormatVersion));
+  }
+  const nlohmann::json& json_graph = json.at("graph");
   AbstractGraph graph;
-  json_graph["vertices"].get_to(graph.vertices());
-  json_graph["edges"].get_to(graph.edges());
+  json_graph.at("vertices").get_to(graph.vertices());
+  json_graph.at("edges").get_to(graph.edges());
   internal::get_to_if_exists(json_graph, "fixed", graph.fixed());
   internal::get_to_if_exists(json_graph, "params", graph.parameters());
   return graph;
@@ -159,6 +165,7 @@ inline AbstractGraph fromJson(const nlohmann::json& json) {
 
 inline nlohmann::json toJson(const AbstractGraph& graph) {
   nlohmann::json json;
+  json["version"] = kFormatVersion;
   nlohmann::json& json_graph = json["graph"];
   json_graph["vertices"] = graph.vertices();
   json_graph["edges"] = graph.edges();
