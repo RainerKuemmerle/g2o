@@ -96,7 +96,9 @@ MATCHER(EdgeEqual, "") {
       that, result_listener);
 }
 
-auto KeyMatch(const std::vector<int>& keys) {
+using IdType = g2o::HyperGraph::IdType;
+
+auto KeyMatch(const std::vector<IdType>& keys) {
   std::vector<decltype(Key(keys[0]))> matchers;
   matchers.reserve(keys.size());
   for (const auto& val : keys) matchers.push_back(Key(val));
@@ -126,13 +128,15 @@ class AbstractGraphIO : public TestWithParam<g2o::io::Format> {
             {"VERTEX_TAG", "fancy data"}});
 
     abstract_graph_.edges().emplace_back(
-        "EDGE_SE2", std::vector<int>{1, 2}, std::vector<double>{0.1, 0.2, 0.3},
-        std::vector<double>{1., 2., 3., 4., 5., 6.}, std::vector<int>(), 1,
+        "EDGE_SE2", std::vector<IdType>{1, 2},
+        std::vector<double>{0.1, 0.2, 0.3},
+        std::vector<double>{1., 2., 3., 4., 5., 6.}, std::vector<IdType>(), 1,
         std::vector<g2o::AbstractGraph::AbstractData>{
             {"VERTEX_TAG", "more fancy data"},
             {"VERTEX_TAG", "even more fancy data"}});
     abstract_graph_.edges().emplace_back(
-        "EDGE_SE2", std::vector<int>{2, 3}, std::vector<double>{0.4, 0.5, 0.6},
+        "EDGE_SE2", std::vector<IdType>{2, 3},
+        std::vector<double>{0.4, 0.5, 0.6},
         std::vector<double>{1.1, 2.1, 3.1, 4.1, 5.1, 6.1});
   }
   g2o::AbstractGraph abstract_graph_;
@@ -273,22 +277,22 @@ TEST_P(OptimizableGraphIO, SaveAndLoad) {
   EXPECT_THAT(loaded_optimizer->vertices(),
               SizeIs(optimizer_ptr_->vertices().size()));
 
-  const std::vector<int> expected_keys = [this]() {
-    std::vector<int> result;
+  const std::vector<IdType> expected_keys = [this]() {
+    std::vector<IdType> result;
     for (const auto& p : optimizer_ptr_->vertices()) result.push_back(p.first);
     return result;
   }();
   EXPECT_THAT(loaded_optimizer->vertices(), KeyMatch(expected_keys));
 
-  const std::vector<int> loaded_fixed = [&loaded_optimizer]() {
-    std::vector<int> result;
+  const std::vector<IdType> loaded_fixed = [&loaded_optimizer]() {
+    std::vector<IdType> result;
     for (const auto& p : loaded_optimizer->vertices())
       if (static_cast<g2o::OptimizableGraph::Vertex*>(p.second.get())->fixed())
         result.push_back(p.first);
     return result;
   }();
-  const std::vector<int> expected_fixed = [this]() {
-    std::vector<int> result;
+  const std::vector<IdType> expected_fixed = [this]() {
+    std::vector<IdType> result;
     for (const auto& p : optimizer_ptr_->vertices())
       if (static_cast<g2o::OptimizableGraph::Vertex*>(p.second.get())->fixed())
         result.push_back(p.first);
@@ -307,6 +311,46 @@ TEST_P(OptimizableGraphIO, SaveAndLoad) {
   save_result = loaded_optimizer->save(buffer_after_loading, format);
   ASSERT_THAT(save_result, IsTrue());
   EXPECT_THAT(buffer.str(), Eq(buffer_after_loading.str()));
+}
+
+TEST_P(OptimizableGraphIO, SaveAndLoadLargeIds) {
+  const g2o::io::Format format = GetParam();
+  constexpr IdType kLargeId = (IdType{1} << 40) + 1;
+  // has the same lower 32 bits as an already existing vertex
+  constexpr IdType kLargeIdSameLowerBits = IdType{1} << 32;
+
+  for (const IdType id : {kLargeId, kLargeIdSameLowerBits}) {
+    auto vertex = std::make_shared<g2o::VertexSE2>();
+    vertex->setId(id);
+    vertex->setFixed(true);
+    ASSERT_TRUE(optimizer_ptr_->addVertex(vertex));
+  }
+  auto edge = std::make_shared<g2o::EdgeSE2>();
+  edge->setVertex(0, optimizer_ptr_->vertex(kLargeId));
+  edge->setVertex(1, optimizer_ptr_->vertex(kLargeIdSameLowerBits));
+  edge->setInformation(g2o::MatrixN<3>::Identity());
+  optimizer_ptr_->edges().clear();
+  ASSERT_TRUE(optimizer_ptr_->addEdge(edge));
+
+  std::stringstream buffer(format == g2o::io::Format::kBinary
+                               ? std::ios_base::binary | std::ios_base::in |
+                                     std::ios_base::out
+                               : std::ios_base::in | std::ios_base::out);
+  ASSERT_TRUE(optimizer_ptr_->save(buffer, format));
+  auto loaded_optimizer = g2o::internal::createOptimizerForTests();
+  ASSERT_TRUE(loaded_optimizer->load(buffer, format));
+
+  ASSERT_THAT(loaded_optimizer->edges(), SizeIs(1));
+  const auto& loaded_edge = *loaded_optimizer->edges().begin();
+  EXPECT_EQ(kLargeId, loaded_edge->vertex(0)->id());
+  EXPECT_EQ(kLargeIdSameLowerBits, loaded_edge->vertex(1)->id());
+  for (const IdType id : {kLargeId, kLargeIdSameLowerBits}) {
+    const auto vertex = std::static_pointer_cast<g2o::OptimizableGraph::Vertex>(
+        loaded_optimizer->vertex(id));
+    ASSERT_NE(nullptr, vertex);
+    EXPECT_EQ(id, vertex->id());
+    EXPECT_TRUE(vertex->fixed());
+  }
 }
 
 TEST_P(OptimizableGraphIO, SaveAndLoadWithDifferentEdgeLevels) {

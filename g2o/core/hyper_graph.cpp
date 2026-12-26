@@ -36,11 +36,11 @@
 
 namespace g2o {
 
-HyperGraph::Vertex::Vertex(int id) : id_(id) {}
+HyperGraph::Vertex::Vertex(IdType id) : id_(id) {}
 
 HyperGraph::Vertex::~Vertex() = default;
 
-HyperGraph::Edge::Edge(int id) : id_(id) {}
+HyperGraph::Edge::Edge(IdType id) : id_(id) {}
 
 HyperGraph::Edge::~Edge() = default;
 
@@ -52,7 +52,7 @@ int HyperGraph::Edge::numUndefinedVertices() const {
 
 void HyperGraph::Edge::resize(size_t size) { vertices_.resize(size, nullptr); }
 
-void HyperGraph::Edge::setId(int id) { id_ = id; }
+void HyperGraph::Edge::setId(IdType id) { id_ = id; }
 
 const HyperGraph::DataContainer::DataVector&
 HyperGraph::DataContainer::userData() const {
@@ -83,19 +83,19 @@ void HyperGraph::DataContainer::allocate() {
 }
 
 HyperGraph::VertexIDEdges::LookupResult HyperGraph::VertexIDEdges::lookup(
-    int id) const {
+    IdType id) const {
   auto found = lookup_.find(id);
   const bool found_state = found != lookup_.end();
   return std::make_pair(found, found_state);
 }
 
-std::shared_ptr<HyperGraph::Vertex> HyperGraph::vertex(int id) {
+std::shared_ptr<HyperGraph::Vertex> HyperGraph::vertex(IdType id) {
   auto it = vertices_.find(id);
   if (it == vertices_.end()) return std::shared_ptr<HyperGraph::Vertex>();
   return it->second;
 }
 
-std::shared_ptr<const HyperGraph::Vertex> HyperGraph::vertex(int id) const {
+std::shared_ptr<const HyperGraph::Vertex> HyperGraph::vertex(IdType id) const {
   auto it = vertices_.find(id);
   if (it == vertices_.end()) return std::shared_ptr<HyperGraph::Vertex>();
   return it->second;
@@ -110,7 +110,7 @@ bool HyperGraph::addVertex(const std::shared_ptr<Vertex>& v) {
  * changes the id of a vertex already in the graph, and updates the bookkeeping
  @ returns false if the vertex is not in the graph;
 */
-bool HyperGraph::changeId(std::shared_ptr<Vertex>& v, int newId) {
+bool HyperGraph::changeId(std::shared_ptr<Vertex>& v, IdType newId) {
   auto v2 = vertex(v->id());
   if (v != v2) return false;
   vertices_.erase(v->id());

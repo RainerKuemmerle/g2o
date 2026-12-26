@@ -45,7 +45,7 @@ void SensorOdometry2D::sense(BaseRobot& robot, World& world) {
 
   auto e = mkEdge(nullptr);
   if (!e) return;
-  const int prev_robot_id = robot.trajectory()[traj_size - 2];
+  const HyperGraph::IdType prev_robot_id = robot.trajectory()[traj_size - 2];
   e->vertices()[0] =
       robotPoseVertexForId<Robot2D::VertexType>(prev_robot_id, world);
   e->vertices()[1] = robotPoseVertex_;

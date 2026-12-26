@@ -95,13 +95,13 @@ struct IncrementalEdgesCompare {
     auto to2 = std::static_pointer_cast<const SparseOptimizer::Vertex>(
         e2->vertices()[1]);
 
-    int i11 = e1->vertices()[0]->id();
-    int i12 = e1->vertices()[1]->id();
+    auto i11 = e1->vertices()[0]->id();
+    auto i12 = e1->vertices()[1]->id();
     if (i11 > i12) {
       std::swap(i11, i12);
     }
-    int i21 = e2->vertices()[0]->id();
-    int i22 = e2->vertices()[1]->id();
+    auto i21 = e2->vertices()[0]->id();
+    auto i22 = e2->vertices()[1]->id();
     if (i21 > i22) {
       std::swap(i21, i22);
     }
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
   bool listSolvers = false;
   bool listRobustKernels = false;
   bool incremental = false;
-  int gaugeId = -1;
+  g2o::HyperGraph::IdType gaugeId = -1;
   std::string robustKernel;
   bool computeMarginals = false;
   bool printSolverProperties = false;
@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
   std::string summaryFile;
   bool nonSequential = false;
   // command line parsing
-  std::vector<int> gaugeList;
+  std::vector<g2o::HyperGraph::IdType> gaugeList;
 
 #ifndef G2O_DISABLE_DYNAMIC_LOADING_OF_LIBRARIES
   // registering all the types from the libraries
@@ -347,7 +347,7 @@ int main(int argc, char** argv) {
   if (!gaugeList.empty()) {
     cerr << "Fixing gauges: ";
     for (size_t i = 0; i < gaugeList.size(); i++) {
-      int id = gaugeList[i];
+      const auto id = gaugeList[i];
       auto v = optimizer.vertex(id);
       if (!v) {
         cerr << "fatal, not found the vertex of id " << id

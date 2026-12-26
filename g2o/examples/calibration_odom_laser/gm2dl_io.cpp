@@ -67,7 +67,7 @@ bool Gm2dlIO::readGm2dl(const std::string& filename, SparseOptimizer& optimizer,
     std::string tag;
     currentLine >> tag;
     if (tag == "VERTEX" || tag == "VERTEX2" || tag == "VERTEX_SE2") {
-      int id;
+      HyperGraph::IdType id;
       Eigen::Vector3d p;
       currentLine >> id >> p.x() >> p.y() >> p.z();
       // adding the robot pose
@@ -88,8 +88,8 @@ bool Gm2dlIO::readGm2dl(const std::string& filename, SparseOptimizer& optimizer,
         std::cerr << "Error: need laser offset\n";
         return false;
       }
-      int id1;
-      int id2;
+      HyperGraph::IdType id1;
+      HyperGraph::IdType id2;
       auto e = std::make_shared<EdgeSE2SensorCalib>();
       Eigen::Vector3d p;
       Eigen::Matrix3d& m = e->information();

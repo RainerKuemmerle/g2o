@@ -370,7 +370,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
 
     //! sets the id of the node in the graph be sure that the graph keeps
     //! consistent after changing the id
-    void setId(int id) override { id_ = id; }
+    void setId(IdType id) override { id_ = id; }
 
     //! set the row of this vertex in the Hessian
     void setColInHessian(int c) { colInHessian_ = c; }
@@ -526,13 +526,13 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     //! the internal ID of the edge
     [[nodiscard]] int64_t internalId() const { return internalId_; }
 
-    bool setParameterId(int argNum, int paramId);
+    bool setParameterId(int argNum, IdType paramId);
     [[nodiscard]] std::shared_ptr<Parameter> parameter(int argNo) const {
       return parameters_.at(argNo);
     }
     [[nodiscard]] size_t numParameters() const { return parameters_.size(); }
 
-    [[nodiscard]] const std::vector<int>& parameterIds() const {
+    [[nodiscard]] const std::vector<IdType>& parameterIds() const {
       return parameterIds_;
     }
 
@@ -551,7 +551,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     }
 
     template <typename ParameterType>
-    bool installParameter(size_t argNo, int paramId = -1) {
+    bool installParameter(size_t argNo, IdType paramId = -1) {
       if (argNo >= parameters_.size()) return false;
       parameterIds_[argNo] = paramId;
       return true;
@@ -566,12 +566,12 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     virtual bool resolveCaches();
 
     ParameterVector parameters_;
-    std::vector<int> parameterIds_;
+    std::vector<IdType> parameterIds_;
   };
 
   //! returns the vertex number <i>id</i> appropriately casted
-  std::shared_ptr<Vertex> vertex(int id);
-  std::shared_ptr<const OptimizableGraph::Vertex> vertex(int id) const;
+  std::shared_ptr<Vertex> vertex(IdType id);
+  std::shared_ptr<const OptimizableGraph::Vertex> vertex(IdType id) const;
 
   //! empty constructor
   OptimizableGraph();
@@ -736,7 +736,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     return parameters_.addParameter(std::move(p));
   }
 
-  std::shared_ptr<Parameter> parameter(int id) const {
+  std::shared_ptr<Parameter> parameter(IdType id) const {
     return parameters_.getParameter(id);
   }
 

@@ -161,9 +161,11 @@ void declareOptimizableGraph(py::module_& m) {
       .def("param_ids", &CLS::Edge::parameterIds);
 
   cls.def(py::init<>());
-  cls.def("vertex",
-          static_cast<std::shared_ptr<CLS::Vertex> (CLS::*)(int)>(&CLS::vertex),
-          "id"_a);  // int -> Vertex*
+  cls.def(
+      "vertex",
+      static_cast<std::shared_ptr<CLS::Vertex> (CLS::*)(HyperGraph::IdType)>(
+          &CLS::vertex),
+      "id"_a);  // int -> Vertex*
 
   cls.def("add_vertex",
           static_cast<bool (CLS::*)(const std::shared_ptr<HyperGraph::Vertex>&,

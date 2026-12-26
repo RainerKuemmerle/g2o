@@ -36,6 +36,7 @@
 #include "io/io_format.h"
 
 #include "g2o/core/g2o_core_api.h"
+#include "g2o/core/hyper_graph.h"
 
 namespace g2o {
 
@@ -62,10 +63,11 @@ class G2O_CORE_API AbstractGraph {
 
   struct G2O_CORE_API AbstractParameter {
     std::string tag;            ///< the tag of this parameter
-    int id;                     ///< its ID
+    HyperGraph::IdType id;      ///< its ID
     std::vector<double> value;  ///< its value as a vector
     AbstractParameter() = default;
-    AbstractParameter(std::string tag, int id, std::vector<double> value)
+    AbstractParameter(std::string tag, HyperGraph::IdType id,
+                      std::vector<double> value)
         : tag(std::move(tag)), id(id), value(std::move(value)) {}
   };
 
@@ -78,10 +80,11 @@ class G2O_CORE_API AbstractGraph {
   };
 
   struct G2O_CORE_API AbstractVertex : public AbstractGraphElement {
-    int id;                        ///< its ID
+    HyperGraph::IdType id;         ///< its ID
     std::vector<double> estimate;  ///< the estimate as a vector
     AbstractVertex() = default;
-    AbstractVertex(std::string tag, int id, std::vector<double> estimate,
+    AbstractVertex(std::string tag, HyperGraph::IdType id,
+                   std::vector<double> estimate,
                    std::vector<AbstractData> data = {})
         : AbstractGraphElement(std::move(tag), std::move(data)),
           id(id),
@@ -89,18 +92,20 @@ class G2O_CORE_API AbstractGraph {
   };
 
   struct G2O_CORE_API AbstractEdge : public AbstractGraphElement {
-    std::vector<int> ids;  ///< the ids of the vertices connected by this edge
-    std::vector<int> param_ids;  ///< the ids of the parameters of this edge
+    std::vector<HyperGraph::IdType>
+        ids;  ///< the ids of the vertices connected by this edge
+    std::vector<HyperGraph::IdType>
+        param_ids;  ///< the ids of the parameters of this edge
     std::vector<double> measurement;  ///< the measurement as a vector
     std::vector<double>
         information;  ///< upper triangular part of the information matrix
     int level =
         0;  ///< the level of this edge, used for hierarchical optimization
     AbstractEdge() = default;
-    AbstractEdge(std::string tag, std::vector<int> ids,
+    AbstractEdge(std::string tag, std::vector<HyperGraph::IdType> ids,
                  std::vector<double> measurement,
                  std::vector<double> information,
-                 std::vector<int> param_ids = {}, int level = 0,
+                 std::vector<HyperGraph::IdType> param_ids = {}, int level = 0,
                  std::vector<AbstractData> data = {})
         : AbstractGraphElement(std::move(tag), std::move(data)),
           ids(std::move(ids)),
@@ -125,8 +130,10 @@ class G2O_CORE_API AbstractGraph {
   [[nodiscard]] bool save(std::ostream& output, io::Format format) const;
 
   //! The ids of fixed vertices
-  std::vector<int>& fixed() { return fixed_; };
-  [[nodiscard]] const std::vector<int>& fixed() const { return fixed_; };
+  std::vector<HyperGraph::IdType>& fixed() { return fixed_; };
+  [[nodiscard]] const std::vector<HyperGraph::IdType>& fixed() const {
+    return fixed_;
+  };
 
   //! The parameters of the graph
   std::vector<AbstractParameter>& parameters() { return parameters_; };
@@ -162,7 +169,7 @@ class G2O_CORE_API AbstractGraph {
       const std::unordered_map<std::string, std::string>& tag_mapping);
 
  protected:
-  std::vector<int> fixed_;
+  std::vector<HyperGraph::IdType> fixed_;
   std::vector<AbstractParameter> parameters_;
   std::vector<AbstractVertex> vertices_;
   std::vector<AbstractEdge> edges_;

@@ -40,13 +40,15 @@ bool ParameterContainer::addParameter(std::shared_ptr<Parameter> p) {
   return true;
 }
 
-std::shared_ptr<Parameter> ParameterContainer::getParameter(int id) const {
+std::shared_ptr<Parameter> ParameterContainer::getParameter(
+    HyperGraph::IdType id) const {
   auto it = find(id);
   if (it == end()) return nullptr;
   return it->second;
 }
 
-std::shared_ptr<Parameter> ParameterContainer::detachParameter(int id) {
+std::shared_ptr<Parameter> ParameterContainer::detachParameter(
+    HyperGraph::IdType id) {
   auto it = find(id);
   if (it == end()) return nullptr;
   std::shared_ptr<Parameter> p = std::move(it->second);

@@ -28,6 +28,6 @@
 
 namespace g2o {
 
-void Parameter::setId(int id) { id_ = id; }
+void Parameter::setId(HyperGraph::IdType id) { id_ = id; }
 
 }  // namespace g2o

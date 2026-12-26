@@ -55,7 +55,7 @@ void declareHyperGraph(py::module_& m) {
   // py::bind_set<std::set<HyperGraph::Edge*>>(cls, "EdgeSet");
 
   py::class_<HyperGraph::Vertex, HyperGraph::HyperGraphElement>(cls, "Vertex")
-      .def(py::init<int>(), "id"_a = HyperGraph::kUnassignedId)
+      .def(py::init<HyperGraph::IdType>(), "id"_a = HyperGraph::kUnassignedId)
       .def("id", &HyperGraph::Vertex::id)  // -> int
       .def("set_id", &HyperGraph::Vertex::setId,
            "id"_a)  // int -> void
@@ -65,7 +65,7 @@ void declareHyperGraph(py::module_& m) {
       ;
 
   py::class_<HyperGraph::Edge, HyperGraph::HyperGraphElement>(cls, "Edge")
-      .def(py::init<int>(), "id"_a = HyperGraph::kInvalidId)
+      .def(py::init<HyperGraph::IdType>(), "id"_a = HyperGraph::kInvalidId)
       .def("resize", &HyperGraph::Edge::resize,
            "size"_a)  // virtual, size_t -> void
       .def("vertices",
@@ -94,8 +94,8 @@ void declareHyperGraph(py::module_& m) {
 
   cls.def(py::init<>());
   cls.def("vertex",
-          static_cast<std::shared_ptr<HyperGraph::Vertex> (HyperGraph::*)(int)>(
-              &HyperGraph::vertex),
+          static_cast<std::shared_ptr<HyperGraph::Vertex> (HyperGraph::*)(
+              HyperGraph::IdType)>(&HyperGraph::vertex),
           "id"_a);
 
   cls.def("remove_vertex", &HyperGraph::removeVertex,

@@ -218,7 +218,7 @@ int create_sphere(int argc, char** argv) {
     auto from = edge->vertexXn<0>();
     auto to = edge->vertexXn<1>();
 
-    std::vector<int> ids = {from->id(), to->id()};
+    std::vector<HyperGraph::IdType> ids = {from->id(), to->id()};
     std::vector<double> data(edge->measurementDimension());
     edge->getMeasurementData(data.data());
     MatrixX::MapType information(edge->informationData(), edge->dimension(),
