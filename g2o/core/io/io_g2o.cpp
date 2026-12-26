@@ -77,7 +77,14 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
   std::unordered_set<std::string> warned_unknown_types;
 
   AbstractGraph result;
+  // The element to which data and the level belong. Not set after skipping an
+  // element, otherwise they would be assigned to the element before that one.
   AbstractGraph::AbstractGraphElement* last_data_container = nullptr;
+  bool last_edge_valid = false;
+  auto skipElement = [&last_data_container, &last_edge_valid]() {
+    last_data_container = nullptr;
+    last_edge_valid = false;
+  };
 
   std::stringstream current_line;
   std::string token;
@@ -112,9 +119,9 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
           continue;
         }
         G2O_TRACE("Setting edge level to {} for last edge", level);
-        if (result.edges().empty()) {
+        if (!last_edge_valid) {
           G2O_ERROR(
-              "Got edge level {}, but no edge has been read yet at line {}",
+              "Got edge level {}, but there is no edge to apply it at line {}",
               level, line_number);
           continue;
         }
@@ -131,6 +138,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
         warned_unknown_types.insert(token);
         G2O_ERROR("Unknown type {} in line {}", token, line_number);
       }
+      skipElement();
       continue;
     }
 
@@ -161,6 +169,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
       for (auto& v : vertex.estimate) current_line >> v;
       if (!current_line) {
         G2O_ERROR("Error reading vertex {} at line {}", token, line_number);
+        skipElement();
         continue;
       }
       // optional values, e.g., the parameters of a camera
@@ -203,6 +212,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
 
       if (!current_line) {
         G2O_ERROR("Error reading edge {} at line {}", token, line_number);
+        skipElement();
         continue;
       }
       // optional values, e.g., the parameters of a camera
@@ -216,6 +226,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
           strJoin(edge.measurement.begin(), edge.measurement.end(), ", "),
           strJoin(edge.information.begin(), edge.information.end(), ", "));
       last_data_container = &result.edges().back();
+      last_edge_valid = true;
     } else if (type_info.elementTypeBit == HyperGraph::kHgetData) {
       if (!last_data_container) {
         G2O_ERROR(

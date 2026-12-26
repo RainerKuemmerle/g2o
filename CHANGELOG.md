@@ -55,6 +55,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - The CHOLMOD solver did not report a failure for an indefinite matrix.
 - Simulator: The noise of the sensors did not depend on the seed and was the same sequence for each sensor.
 - `SparseOptimizerTerminateAction` left a dangling pointer in the optimizer after destroying the action. Actions can use `setForceStop()` of the optimizer to stop iterating.
+- Loading a `.g2o` file assigned the data and the level of an unknown or invalid element to the element before.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: Setting the estimate of a vertex kept every former value in memory.

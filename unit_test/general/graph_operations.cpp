@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_set>
@@ -40,11 +41,13 @@
 #include "unit_test/test_helper/eigen_matcher.h"
 
 #include "g2o/config.h"
+#include "g2o/core/abstract_graph.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/estimate_propagator.h"
 #include "g2o/core/factory.h"
 #include "g2o/core/hyper_dijkstra.h"
 #include "g2o/core/hyper_graph.h"
+#include "g2o/core/io/io_g2o.h"
 #include "g2o/core/jacobian_workspace.h"
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/optimization_algorithm_property.h"
@@ -1189,6 +1192,24 @@ TEST(General, LoadIgnoresBlankLines) {
   EXPECT_THAT(optimizer.vertices(), SizeIs(2));
   EXPECT_THAT(optimizer.edges(), SizeIs(1));
   EXPECT_EQ(1U, optimizer.parameters().size());
+}
+
+TEST(General, LoadDataAndLevelOfSkippedElement) {
+  // The type of the second edge is not known, the third one is truncated
+  std::stringstream input(
+      "VERTEX_SE2 0 0 0 0\nVERTEX_SE2 1 1 0 0\n"
+      "EDGE_SE2 0 1 1 0 0 1 0 0 1 0 1\nVERTEX_TAG first 0 0 0 0 0 0\n"
+      "UNKNOWN_EDGE 0 1 1\nVERTEX_TAG second 0 0 0 0 0 0\n"
+      "G2O_EDGE_LEVEL 2\n"
+      "EDGE_SE2 0 1 1 0\nVERTEX_TAG third 0 0 0 0 0 0\nG2O_EDGE_LEVEL 3\n");
+  const std::optional<g2o::AbstractGraph> graph = g2o::IoG2O().load(input);
+  ASSERT_TRUE(graph.has_value());
+  EXPECT_THAT(graph->vertices(), SizeIs(2));
+  EXPECT_THAT(graph->vertices().back().data, IsEmpty());
+  ASSERT_THAT(graph->edges(), SizeIs(1));
+  EXPECT_EQ(0, graph->edges().front().level);
+  ASSERT_THAT(graph->edges().front().data, SizeIs(1));
+  EXPECT_THAT(graph->edges().front().data.front().data, StartsWith("first"));
 }
 
 TEST(General, LoadIgnoresTruncatedParameter) {
