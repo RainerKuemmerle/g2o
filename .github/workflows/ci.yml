@@ -31,6 +31,14 @@ jobs:
           echo github.event_name: ${{github.event_name}}
           echo runner.os: ${{runner.os}}
 
+    - name: Check that the versions of g2o and g2opy match
+      run: |
+          cmake_version=$(sed -n 's/^set(G2O_VERSION \(.*\))$/\1/p' CMakeLists.txt)
+          python_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          echo "g2o: ${cmake_version} g2opy: ${python_version}"
+          test -n "${cmake_version}"
+          test "${cmake_version}" = "${python_version}"
+
     - name: ccache
       uses: hendrikmuhs/ccache-action@v1.2
       with:
