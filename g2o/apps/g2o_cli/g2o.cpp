@@ -25,6 +25,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <csignal>
 #include <fstream>
@@ -54,7 +55,7 @@
 #include "g2o/stuff/timeutil.h"
 
 namespace {
-bool hasToStop = false;
+std::atomic<bool> hasToStop{false};
 
 void sigquit_handler(int sig) {
   if (sig == SIGINT) {

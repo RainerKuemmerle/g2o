@@ -27,6 +27,7 @@
 #ifndef G2O_GRAPH_OPTIMIZER_CHOL_H_
 #define G2O_GRAPH_OPTIMIZER_CHOL_H_
 
+#include <atomic>
 #include <memory>
 #include <ostream>
 #include <utility>
@@ -195,13 +196,16 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
 
   /**
    * sets a variable checked at every iteration to force a user stop. The
-   * iteration exits when the variable is true;
+   * iteration exits when the variable is true. The variable is not owned by the
+   * optimizer and may be modified by another thread or a signal handler.
    */
-  void setForceStopFlag(bool* flag);
-  bool* forceStopFlag() const { return forceStopFlag_; };
+  void setForceStopFlag(std::atomic<bool>* flag);
+  std::atomic<bool>* forceStopFlag() const { return forceStopFlag_; };
 
   //! if external stop flag is given, return its state. False otherwise
-  bool terminate() const { return forceStopFlag_ ? (*forceStopFlag_) : false; }
+  bool terminate() const {
+    return forceStopFlag_ ? forceStopFlag_->load() : false;
+  }
 
   //! the index mapping of the vertices
   const VertexContainerRaw& indexMapping() const { return ivMap_; }
@@ -309,7 +313,7 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
       const std::shared_ptr<HyperGraphAction>& action);
 
  protected:
-  bool* forceStopFlag_{nullptr};
+  std::atomic<bool>* forceStopFlag_{nullptr};
   bool verbose_{false};
 
   VertexContainerRaw ivMap_;

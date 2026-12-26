@@ -704,7 +704,9 @@ bool SparseOptimizer::computeMarginals(SparseBlockMatrix<MatrixX>& spinv,
   return computeMarginals(spinv, indices);
 }
 
-void SparseOptimizer::setForceStopFlag(bool* flag) { forceStopFlag_ = flag; }
+void SparseOptimizer::setForceStopFlag(std::atomic<bool>* flag) {
+  forceStopFlag_ = flag;
+}
 
 bool SparseOptimizer::removeVertex(
     const std::shared_ptr<HyperGraph::Vertex>& v) {
