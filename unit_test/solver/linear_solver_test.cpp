@@ -137,6 +137,37 @@ TYPED_TEST_P(LS, SolvePattern) {
   }
 }
 
+TYPED_TEST_P(LS, SolvePatternOffDiagonal) {
+  this->ordering_.setOrdering(*this->linearsolver_);
+
+  // Collect all pairs, also those not part of the pattern of the matrix
+  const int num_blocks = this->sparse_matrix_.rowBlockIndices().size();
+  std::vector<std::pair<int, int>> all_pairs;
+  for (int r = 0; r < num_blocks; ++r)
+    for (int c = 0; c < num_blocks; ++c) all_pairs.emplace_back(r, c);
+
+  // request everything at once and each block individually
+  std::vector<std::vector<std::pair<int, int>>> requests = {all_pairs};
+  for (const auto& p : all_pairs) requests.push_back({p});
+
+  for (const auto& block_indices : requests) {
+    g2o::SparseBlockMatrixX spinv;
+    if (!this->linearsolver_->solvePattern(spinv, block_indices,
+                                           this->sparse_matrix_)) {
+      GTEST_SKIP() << "Solver does not support solvePattern()";
+    }
+    ASSERT_EQ(block_indices.size(), spinv.nonZeroBlocks());
+    for (const auto& [row, col] : block_indices) {
+      const g2o::MatrixX expected = this->matrix_inverse_.block(
+          spinv.rowBaseOfBlock(row), spinv.colBaseOfBlock(col),
+          spinv.rowsOfBlock(row), spinv.colsOfBlock(col));
+      EXPECT_LT((*spinv.block(row, col) - expected).norm(),
+                1e-6 * this->matrix_inverse_.norm())
+          << "block " << row << " " << col << " differs";
+    }
+  }
+}
+
 TYPED_TEST_P(LS, SolveBlocks) {
   this->ordering_.setOrdering(*this->linearsolver_);
 
@@ -167,7 +198,8 @@ TYPED_TEST_P(LS, SolveBlocks) {
 }
 
 // registering the test suite and all the types to be tested
-REGISTER_TYPED_TEST_SUITE_P(LS, Solve, SolvePattern, SolveBlocks);
+REGISTER_TYPED_TEST_SUITE_P(LS, Solve, SolvePattern, SolvePatternOffDiagonal,
+                            SolveBlocks);
 
 using LinearSolverTypes = ::testing::Types<
 #ifdef G2O_HAVE_CSPARSE

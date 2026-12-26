@@ -27,7 +27,6 @@
 #ifndef G2O_MARGINAL_COVARIANCE_CHOLESKY_H
 #define G2O_MARGINAL_COVARIANCE_CHOLESKY_H
 
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -40,15 +39,19 @@ namespace g2o {
 /**
  * \brief computing the marginal covariance given a cholesky factor (lower
  * triangle of the factor)
+ *
+ * Only the requested elements of the inverse and the elements required to
+ * compute them are evaluated. Depending on the estimated number of operations
+ * either of the following is applied:
+ * - Evaluate the inverse on the sparsity pattern of L (Takahashi et al. 1973)
+ *   for the columns the requested elements depend on. Preferred, if a large
+ *   part of the inverse is requested.
+ * - Solve for the requested columns of the inverse, whereas only the
+ *   path to the root of the elimination tree is visited. Preferred, if few
+ *   elements are requested. Also covers elements which are not part of the
+ *   pattern of L.
  */
 class G2O_CORE_API MarginalCovarianceCholesky {
- protected:
-  /**
-   * hash struct for storing the matrix elements needed to compute the
-   * covariance
-   */
-  using LookupMap = std::unordered_map<int, double>;
-
  public:
   MarginalCovarianceCholesky() = default;
   ~MarginalCovarianceCholesky() = default;
@@ -80,27 +83,39 @@ class G2O_CORE_API MarginalCovarianceCholesky {
   void setCholeskyFactor(int n, int* Lp, int* Li, double* Lx, int* permInv);
 
  protected:
+  //! an element of the covariance, indices after applying the permutation
+  struct Element {
+    int r;          ///< the row
+    int c;          ///< the column
+    double* value;  ///< where to store the result
+  };
+
   // information about the cholesky factor (lower triangle)
   int n_{0};             ///< L is an n X n matrix
   int* Ap_{nullptr};     ///< column pointer of the CCS storage
-  int* Ai_{nullptr};     ///< row indices of the CCS storage
+  int* Ai_{nullptr};     ///< row indices of the CCS storage, sorted per column
   double* Ax_{nullptr};  ///< values of the cholesky factor
   int* perm_{nullptr};   ///< permutation of the cholesky factor. Variable
                          ///< re-ordering for better fill-in
 
-  LookupMap map_;  ///< hash look up table for the already computed entries
-  std::vector<double> diag_;  ///< cache 1 / H_ii to avoid recalculations
+  std::vector<double> diag_;  ///< cache 1 / L_ii to avoid recalculations
 
-  //! compute the index used for hashing
-  int computeIndex(int r, int c) const { /*assert(r <= c);*/
-    return r * n_ + c;
+  //! apply the permutation
+  [[nodiscard]] int permuted(int i) const { return perm_ ? perm_[i] : i; }
+  //! parent in the elimination tree, -1 for a root
+  [[nodiscard]] int parent(int col) const {
+    return Ap_[col] + 1 < Ap_[col + 1] ? Ai_[Ap_[col] + 1] : -1;
   }
-  /**
-   * compute one entry in the covariance, r and c are values after applying the
-   * permutation, and upper triangular. May issue recursive calls to itself to
-   * compute the missing values.
-   */
-  double computeEntry(int r, int c);
+  //! position of an element with r >= c in the CCS storage, -1 if not contained
+  [[nodiscard]] int findInFactor(int r, int c) const;
+
+  //! compute all the elements, modifies the order of the elements
+  void computeElements(std::vector<Element>& elements) const;
+  //! compute elements by evaluating the inverse on the pattern of L
+  void computeOnPattern(const std::vector<Element>& elements,
+                        const std::vector<char>& requiredColumns) const;
+  //! compute elements by solving, elements have to be sorted by column
+  void computeBySolving(const std::vector<Element>& elements) const;
 };
 
 }  // namespace g2o
