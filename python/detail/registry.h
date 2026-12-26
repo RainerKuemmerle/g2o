@@ -196,16 +196,12 @@ class Registry {
     py::class_<CLS, BaseEdge<D, E>>(private_mod_,
                                     base_fixed_size_edge_name.c_str())
         // abstract class type ..."
-        // TODO(Rainer): Fix binding of create_vertex
-        //  .def("create_vertex", &CLS::createVertex,
-        //       "i"_a)  // -> OptimizableGraph::Vertex*
         .def("linearize_oplus",
              static_cast<void (CLS::*)()>(&CLS::linearizeOplus))
         .def("jacobian", &CLS::jacobian, "vertex_index"_a)  // int -> Matrix
         .def(
             "create_vertex",
-            [](CLS& cls, int i) { return cls.createVertex(i); }, "i"_a,
-            py::rv_policy::take_ownership)
+            [](CLS& cls, int i) { return cls.createVertex(i); }, "i"_a)
         .def(
             "set_jacobian",
             [](CLS& cls, int vertex_index, const py::DRef<const MatrixX>& m) {
