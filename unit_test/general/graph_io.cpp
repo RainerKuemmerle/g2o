@@ -406,6 +406,34 @@ INSTANTIATE_TEST_SUITE_P(AbstractGraph, AbstractGraphIO, kFileformatsToTest);
 INSTANTIATE_TEST_SUITE_P(OptimizableGraphGraph, OptimizableGraphIO,
                          kFileformatsToTest);
 
+#ifdef G2O_HAVE_JSON
+TEST(JsonFormatVersion, IsStored) {
+  std::stringstream buffer;
+  ASSERT_TRUE(g2o::AbstractGraph().save(buffer, g2o::io::Format::kJson));
+  EXPECT_THAT(buffer.str(), testing::ContainsRegex("\"version\": *1"));
+}
+
+TEST(JsonFormatVersion, LoadsFileWithoutVersion) {
+  std::stringstream buffer(
+      R"({"graph": {"edges": [], "vertices":
+          [{"tag": "VERTEX_SE2", "id": 7, "estimate": [1, 2, 3]}]}})");
+  g2o::AbstractGraph graph;
+  ASSERT_TRUE(graph.load(buffer, g2o::io::Format::kJson));
+  ASSERT_THAT(graph.vertices(), SizeIs(1));
+  EXPECT_EQ(7, graph.vertices().front().id);
+}
+
+TEST(JsonFormatVersion, RejectsInvalidFiles) {
+  for (const auto* content :
+       {R"({"version": 1000, "graph": {"edges": [], "vertices": []}})",
+        R"({"version": 1})", R"({"version": 1, "graph": {"edges": []}})"}) {
+    std::stringstream buffer(content);
+    g2o::AbstractGraph graph;
+    EXPECT_FALSE(graph.load(buffer, g2o::io::Format::kJson)) << content;
+  }
+}
+#endif
+
 TEST(OptimizableGraphIO, FileFilter) {
   EXPECT_THAT(g2o::io::getFileFilter(false), Not(IsEmpty()));
   EXPECT_THAT(g2o::io::getFileFilter(true), Not(IsEmpty()));
