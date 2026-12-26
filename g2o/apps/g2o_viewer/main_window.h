@@ -19,6 +19,7 @@
 #ifndef G2O_MAIN_WINDOW_H
 #define G2O_MAIN_WINDOW_H
 
+#include <atomic>
 #include <vector>
 
 #include "ui_base_main_window.h"
@@ -88,7 +89,7 @@ class G2O_VIEWER_API MainWindow : public QMainWindow,
 
   std::vector<g2o::OptimizationAlgorithmProperty> knownSolvers_;
   int lastSolver_ = -1;
-  bool forceStopFlag_;
+  std::atomic<bool> forceStopFlag_{false};
   g2o::OptimizationAlgorithmProperty currentOptimizationAlgorithmProperty_;
 
   ViewerPropertiesWidget* viewerPropertiesWidget_ = nullptr;

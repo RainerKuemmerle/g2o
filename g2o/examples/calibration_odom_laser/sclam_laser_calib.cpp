@@ -24,6 +24,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <atomic>
 #include <csignal>
 #include <fstream>
 #include <iostream>
@@ -46,7 +47,7 @@ using std::cerr;
 using std::string;
 
 namespace {
-bool hasToStop = false;
+std::atomic<bool> hasToStop{false};
 
 void sigquit_handler(int sig) {
   if (sig == SIGINT) {
