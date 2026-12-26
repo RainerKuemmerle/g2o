@@ -121,9 +121,7 @@ int main(int argc, char** argv) {
   }
 
   // sanity check
-  auto pointerWrapper =
-      std::shared_ptr<g2o::HyperGraph>(&optimizer, [](g2o::HyperGraph*) {});
-  g2o::HyperDijkstra d(pointerWrapper);
+  g2o::HyperDijkstra d(optimizer);
   g2o::UniformCostFunction f;
   d.shortestPaths(gauge, f);
   // cerr << PVAR(d.visited().size()) << endl;

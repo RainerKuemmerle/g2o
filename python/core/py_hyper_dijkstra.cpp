@@ -43,8 +43,7 @@ void delcareHyperDijkstra(py::module_& m) {
       .def("distance", &HyperDijkstra::AdjacencyMapEntry::distance)
       .def("children", &HyperDijkstra::AdjacencyMapEntry::children);
 
-  cls.def(py::init<const std::shared_ptr<HyperGraph>&>(), "g"_a,
-          py::keep_alive<1, 2>());
+  cls.def(py::init<const HyperGraph&>(), "g"_a, py::keep_alive<1, 2>());
   cls.def("visited",
           py::overload_cast<>(
               &HyperDijkstra::visited));  // -> HyperGraph::VertexSet&
@@ -57,7 +56,9 @@ void delcareHyperDijkstra(py::module_& m) {
   cls.def("adjacency_map_const",
           py::overload_cast<>(&HyperDijkstra::adjacencyMap,
                               py::const_));  // -> const AdjacencyMap&
-  cls.def("graph", &HyperDijkstra::graph);   // -> HyperGraph*
+  cls.def(
+      "graph", [](const HyperDijkstra& d) { return &d.graph(); },
+      py::rv_policy::reference_internal);
 
   cls.def("shortest_paths",
           static_cast<void (HyperDijkstra::*)(

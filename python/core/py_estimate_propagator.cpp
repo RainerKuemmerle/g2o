@@ -38,7 +38,8 @@ void delcareEstimatePropagator(py::module_& m) {
 
   py::class_<EstimatePropagatorCost, EstimatePropagatorCostBase>(
       m, "EstimatePropagatorCost")
-      .def(py::init<SparseOptimizer*>(), "graph"_a, py::keep_alive<1, 2>())
+      .def(py::init<const SparseOptimizer&>(), "graph"_a,
+           py::keep_alive<1, 2>())
       .def("__call__", &EstimatePropagatorCost::operator(), "edge"_a, "from"_a,
            "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())  // (OptimizableGraph::Edge* edge, const
@@ -48,7 +49,8 @@ void delcareEstimatePropagator(py::module_& m) {
 
   py::class_<EstimatePropagatorCostOdometry, EstimatePropagatorCostBase>(
       m, "EstimatePropagatorCostOdometry")
-      .def(py::init<SparseOptimizer*>(), "graph"_a, py::keep_alive<1, 2>())
+      .def(py::init<const SparseOptimizer&>(), "graph"_a,
+           py::keep_alive<1, 2>())
       .def("__call__", &EstimatePropagatorCostOdometry::operator(), "edge"_a,
            "from"_a, "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())  // (OptimizableGraph::Edge* edge, const
@@ -84,12 +86,14 @@ void delcareEstimatePropagator(py::module_& m) {
            "v"_a)  // (const VertexPtr v) -> size_t
       ;
 
-  cls.def(py::init<OptimizableGraph*>(), "g"_a, py::keep_alive<1, 2>());
+  cls.def(py::init<OptimizableGraph&>(), "g"_a, py::keep_alive<1, 2>());
   cls.def("visited",
           &EstimatePropagator::visited);  // -> OptimizableGraph::VertexSet&
   cls.def("adjacency_map",
-          &EstimatePropagator::adjacencyMap);    // -> AdjacencyMap&
-  cls.def("graph", &EstimatePropagator::graph);  // -> OptimizableGraph*
+          &EstimatePropagator::adjacencyMap);  // -> AdjacencyMap&
+  cls.def(
+      "graph", [](EstimatePropagator& p) { return &p.graph(); },
+      py::rv_policy::reference_internal);
 
   cls.def("propagate",
           static_cast<void (EstimatePropagator::*)(

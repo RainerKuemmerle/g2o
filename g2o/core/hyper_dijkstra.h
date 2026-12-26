@@ -86,7 +86,8 @@ struct G2O_CORE_API HyperDijkstra {
   using AdjacencyMap =
       std::map<std::shared_ptr<HyperGraph::Vertex>, AdjacencyMapEntry>;
 
-  explicit HyperDijkstra(std::shared_ptr<HyperGraph> g);
+  //! the graph has to outlive this object
+  explicit HyperDijkstra(const HyperGraph& g);
   HyperGraph::VertexSet& visited() { return visited_; }
   [[nodiscard]] const HyperGraph::VertexSet& visited() const {
     return visited_;
@@ -95,7 +96,7 @@ struct G2O_CORE_API HyperDijkstra {
   [[nodiscard]] const AdjacencyMap& adjacencyMap() const {
     return adjacencyMap_;
   }
-  [[nodiscard]] std::shared_ptr<HyperGraph> graph() const { return graph_; }
+  [[nodiscard]] const HyperGraph& graph() const { return graph_; }
 
   void shortestPaths(const std::shared_ptr<HyperGraph::Vertex>& v,
                      HyperDijkstra::CostFunction& cost,
@@ -118,7 +119,7 @@ struct G2O_CORE_API HyperDijkstra {
 
   AdjacencyMap adjacencyMap_;
   HyperGraph::VertexSet visited_;
-  std::shared_ptr<HyperGraph> graph_;
+  const HyperGraph& graph_;
 };
 
 struct G2O_CORE_API UniformCostFunction : public HyperDijkstra::CostFunction {

@@ -126,7 +126,7 @@ void Simulator::finalize() {
   }
 
   SimulationEstimatePropagatorCost propagator;
-  EstimatePropagator estimatePropagator(&world_.graph());
+  EstimatePropagator estimatePropagator(world_.graph());
   estimatePropagator.propagate(fixedVertices, propagator);
 }
 

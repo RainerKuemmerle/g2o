@@ -64,9 +64,8 @@ HyperDijkstra::AdjacencyMapEntry::AdjacencyMapEntry(
       edge_(std::move(edge)),
       distance_(distance) {}
 
-HyperDijkstra::HyperDijkstra(std::shared_ptr<HyperGraph> g)
-    : graph_(std::move(g)) {
-  for (const auto& it : graph_->vertices()) {
+HyperDijkstra::HyperDijkstra(const HyperGraph& g) : graph_(g) {
+  for (const auto& it : graph_.vertices()) {
     const AdjacencyMapEntry entry(it.second, nullptr, nullptr,
                                   std::numeric_limits<double>::max());
     adjacencyMap_.emplace(it.second, entry);
@@ -109,7 +108,7 @@ void HyperDijkstra::shortestPaths(HyperGraph::VertexSet& vset,
     frontier.push(it->second);
   }
 
-  auto vertex_id_edge_lookup = graph_->createVertexEdgeLookup();
+  auto vertex_id_edge_lookup = graph_.createVertexEdgeLookup();
 
   while (!frontier.empty()) {
     const AdjacencyMapEntry entry = frontier.top();

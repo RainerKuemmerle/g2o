@@ -421,9 +421,7 @@ int main(int argc, char** argv) {
   }
 
   // sanity check
-  auto optimizerWrapper =
-      std::shared_ptr<HyperGraph>(&optimizer, [](HyperGraph*) {});
-  g2o::HyperDijkstra d(optimizerWrapper);
+  g2o::HyperDijkstra d(optimizer);
   g2o::UniformCostFunction f;
   d.shortestPaths(gauge, f);
   // cerr << PVAR(d.visited().size()) << '\n';
@@ -626,7 +624,7 @@ int main(int argc, char** argv) {
     if (initialGuess) {
       optimizer.computeInitialGuess();
     } else if (initialGuessOdometry) {
-      g2o::EstimatePropagatorCostOdometry costFunction(&optimizer);
+      g2o::EstimatePropagatorCostOdometry costFunction(optimizer);
       optimizer.computeInitialGuess(costFunction);
     }
     double initChi = optimizer.chi2();
