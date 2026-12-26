@@ -1179,6 +1179,25 @@ TEST(General, AddEdgeWithMissingParameter) {
   EXPECT_THAT(optimizer->edges(), IsEmpty());
 }
 
+TEST(General, LoadIgnoresBlankLines) {
+  std::stringstream input(
+      "VERTEX_SE2 0 0 0 0\n  \r\nVERTEX_SE2 1 1 0 0\n"
+      "EDGE_SE2 0 1 1 0 0 1 0 0 1 0 1\n \r\n"
+      "PARAMS_SE2OFFSET 3 0 0 0\n \n\t\n");
+  g2o::SparseOptimizer optimizer;
+  EXPECT_TRUE(optimizer.load(input));
+  EXPECT_THAT(optimizer.vertices(), SizeIs(2));
+  EXPECT_THAT(optimizer.edges(), SizeIs(1));
+  EXPECT_EQ(1U, optimizer.parameters().size());
+}
+
+TEST(General, LoadIgnoresTruncatedParameter) {
+  std::stringstream input("PARAMS_SE2OFFSET 3 0\nPARAMS_SE2OFFSET\n");
+  g2o::SparseOptimizer optimizer;
+  EXPECT_TRUE(optimizer.load(input));
+  EXPECT_EQ(0U, optimizer.parameters().size());
+}
+
 TEST(General, SaveTextWithoutLoss) {
   const g2o::Vector3 estimate(456789.123456, 5432100.987654, 0.123456789);
   g2o::SparseOptimizer optimizer;
@@ -1205,3 +1224,21 @@ TEST(General, SaveTextWithoutLoss) {
   ASSERT_NE(nullptr, v);
   EXPECT_EQ(estimate, v->estimate().toVector());
 }
+
+#ifdef G2O_HAVE_JSON
+TEST(General, LoadJsonWithWrongSizes) {
+  const std::string vertices =
+      R"({"graph":{"vertices":[{"tag":"VERTEX_SE2","id":0,"estimate":[0,0,0]},)"
+      R"({"tag":"VERTEX_SE2","id":1,"estimate":[1,0,0]}],"edges":[)";
+  for (const std::string edge :
+       {R"("ids":[0,1],"measurement":[1],"information":[1,0,0,1,0,1])",
+        R"("ids":[0,1],"measurement":[1,0,0],"information":[1])",
+        R"("ids":[0],"measurement":[1,0,0],"information":[1,0,0,1,0,1])"}) {
+    std::stringstream input(vertices + R"({"tag":"EDGE_SE2",)" + edge + "}]}}");
+    g2o::SparseOptimizer optimizer;
+    EXPECT_TRUE(optimizer.load(input, g2o::io::Format::kJson));
+    EXPECT_THAT(optimizer.vertices(), SizeIs(2));
+    EXPECT_THAT(optimizer.edges(), IsEmpty()) << edge;
+  }
+}
+#endif

@@ -444,6 +444,13 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
     assert(graph_element->elementType() == HyperGraph::kHgetEdge &&
            "Should be an edge");
     auto edge = std::static_pointer_cast<Edge>(graph_element);
+    if (edge->numVerticesAtCompileTime() >= 0 &&
+        edge->numVerticesAtCompileTime() !=
+            static_cast<int>(abstract_edge.ids.size())) {
+      G2O_ERROR("{} has {} vertices, expected {}", abstract_edge.tag,
+                abstract_edge.ids.size(), edge->numVerticesAtCompileTime());
+      continue;
+    }
     edge->resize(abstract_edge.ids.size());
     bool vertsOkay = true;
     for (size_t l = 0; l < abstract_edge.ids.size(); ++l) {
@@ -465,6 +472,20 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
     }
     for (size_t i = 0; i < abstract_edge.param_ids.size(); ++i) {
       edge->setParameterId(i, abstract_edge.param_ids[i]);
+    }
+    const int information_size =
+        (edge->dimension() * (edge->dimension() + 1)) / 2;
+    if (static_cast<int>(abstract_edge.measurement.size()) !=
+            edge->measurementDimension() ||
+        static_cast<int>(abstract_edge.information.size()) !=
+            information_size) {
+      G2O_ERROR(
+          "{} has {} values for the measurement and {} for the information "
+          "matrix, expected {} and {}",
+          abstract_edge.tag, abstract_edge.measurement.size(),
+          abstract_edge.information.size(), edge->measurementDimension(),
+          information_size);
+      continue;
     }
     if (!edge->setMeasurementData(abstract_edge.measurement.data())) {
       G2O_WARN("{} could not set measurement", abstract_edge.tag);

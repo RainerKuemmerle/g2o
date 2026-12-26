@@ -53,6 +53,21 @@ std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
 }
 
 std::unordered_set<std::string> kInternalTokens = {"G2O_EDGE_LEVEL"};
+
+/**
+ * Read the number of elements which follow in the line. Sets the failbit of the
+ * stream, if the size is invalid, i.e., negative or exceeding the line.
+ */
+size_t readSize(std::stringstream& line) {
+  int size = 0;
+  line >> size;
+  if (!line) return 0;
+  if (size < 0 || static_cast<size_t>(size) > line.str().size()) {
+    line.setstate(std::ios_base::failbit);
+    return 0;
+  }
+  return size;
+}
 }  // namespace
 
 namespace g2o {
@@ -73,6 +88,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
     line_number++;
     (void)line_number;
     if (bytesRead == -1) break;
+    token.clear();  // not modified below, if the line only contains whitespace
     current_line >> token;
     if (bytesRead == 0 || token.empty() || token[0] == '#') continue;
 
@@ -122,7 +138,10 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
     if (type_info.elementTypeBit == HyperGraph::kHgetParameter) {
       AbstractGraph::AbstractParameter parameter;
       parameter.tag = token;
-      current_line >> parameter.id;
+      if (!(current_line >> parameter.id)) {
+        G2O_ERROR("Error reading parameter {} at line {}", token, line_number);
+        continue;
+      }
       double value;
       while (current_line >> value) parameter.value.emplace_back(value);
       result.parameters().emplace_back(parameter);
@@ -136,9 +155,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
       current_line >> vertex.id;
       // read estimate vector
       if (type_info.dimension_at_compile_time < 0) {
-        int estimate_size = 0;
-        current_line >> estimate_size;
-        vertex.estimate.resize(estimate_size);
+        vertex.estimate.resize(readSize(current_line));
       } else
         vertex.estimate.resize(type_info.dimension);
       for (auto& v : vertex.estimate) current_line >> v;
@@ -159,9 +176,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
       edge.tag = token;
       if (type_info.number_vertices_at_compile_time < 0) {
         // reading the IDs of a dynamically sized edge
-        int number_of_vertices = 0;
-        current_line >> number_of_vertices;
-        edge.ids.resize(number_of_vertices);
+        edge.ids.resize(readSize(current_line));
       } else {
         edge.ids.resize(type_info.number_vertices_at_compile_time);
       }
@@ -173,17 +188,13 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
       }
       // read measurement vector
       if (type_info.dimension_at_compile_time < 0) {
-        int measurement_size = 0;
-        current_line >> measurement_size;
-        edge.measurement.resize(measurement_size);
+        edge.measurement.resize(readSize(current_line));
       } else
         edge.measurement.resize(type_info.dimension);
       for (auto& v : edge.measurement) current_line >> v;
       // read upper triangle of the information matrix
       if (type_info.error_dimension_at_compile_time < 0) {
-        int information_size = 0;
-        current_line >> information_size;
-        edge.information.resize(information_size);
+        edge.information.resize(readSize(current_line));
       } else {
         const int& min_dim = type_info.error_dimension;
         edge.information.resize((min_dim * (min_dim + 1)) / 2);
