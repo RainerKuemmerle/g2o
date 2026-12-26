@@ -35,6 +35,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - The parameters of the camera were lost when saving or loading `VertexCam`, `VertexSim3Expmap`, `EdgeSE3ProjectXYZ`, `EdgeStereoSE3ProjectXYZ` and their variants for optimizing only the pose.
 - `EdgeStereoSE3ProjectXYZ` and `EdgeStereoSE3ProjectXYZOnlyPose` partly used single precision to project a point.
 - `find_package(g2o)` failed if g2o was built with OpenGL, or as a static library with CHOLMOD or JSON.
+- `removeVertex()` kept the edges of the vertex, i.e., the vertex was still part of the optimization.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.

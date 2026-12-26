@@ -247,10 +247,10 @@ class G2O_CORE_API HyperGraph {
   //! not present
   std::shared_ptr<const Vertex> vertex(IdType id) const;
 
-  //! removes a vertex from the graph. Returns true on success (vertex was
-  //! present)
+  //! removes a vertex and all the edges connected to it from the graph.
+  //! Returns true on success (vertex was present). Visits all the edges.
   virtual bool removeVertex(const std::shared_ptr<Vertex>& v);
-  //! removes a vertex from the graph. Returns true on success (edge was
+  //! removes an edge from the graph. Returns true on success (edge was
   //! present)
   virtual bool removeEdge(const std::shared_ptr<Edge>& e);
   //! clears the graph and empties all structures.
