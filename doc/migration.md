@@ -1,6 +1,7 @@
 # Migrating to g2o 3.0
 
 This guide covers the changes since the last release from the `master` branch (`20241228_git`).
+The main change is that raw pointers have been replaced by smart pointers, see [below](#smart-pointers).
 Changes which also affect users of g2opy 2.3.0 or the former `pymem` branch are listed in the [changelog](../CHANGELOG.md).
 
 ## Files saved by an older version
@@ -29,27 +30,83 @@ optimizer.load("graph.json", g2o::io::Format::kJson);
 
 Note that the format is the second argument of `save()`, which was the level before. Use `save(filename, g2o::io::Format::kG2O, level)`.
 
-## Ownership
+## Smart pointers
 
-The graph shares the ownership of its elements. Do not `delete` anything passed to g2o.
+On the `master` branch, elements were allocated by `new`, passed as raw pointers, and deleted by the graph. Now the graph and your code share the ownership by `std::shared_ptr`. Create the elements by `std::make_shared` and never `delete` anything passed to g2o.
 
 ```cpp
 // before
 auto* v = new g2o::VertexSE2();
 v->setId(0);
 optimizer.addVertex(v);
+
+auto* e = new g2o::EdgeSE2();
+e->setVertex(0, optimizer.vertex(0));
+e->setVertex(1, optimizer.vertex(1));
+e->setRobustKernel(new g2o::RobustKernelHuber());
+optimizer.addEdge(e);
+
 auto* w = static_cast<g2o::VertexSE2*>(optimizer.vertex(0));
 
 // now
 auto v = std::make_shared<g2o::VertexSE2>();
 v->setId(0);
 optimizer.addVertex(v);
+
+auto e = std::make_shared<g2o::EdgeSE2>();
+e->setVertex(0, optimizer.vertex(0));
+e->setVertex(1, optimizer.vertex(1));
+e->setRobustKernel(std::make_shared<g2o::RobustKernelHuber>());
+optimizer.addEdge(e);
+
 auto w = std::static_pointer_cast<g2o::VertexSE2>(optimizer.vertex(0));
 ```
 
-The same applies to `addEdge()`, `addParameter()`, `setRobustKernel()`, `setAlgorithm()`, `Edge::vertices()`, and the graph actions.
+### Overview
 
-Vertices do not store the edges connected to them. Use the look-up provided by the graph, which has to be created again if the graph changes:
+| Function | Before | Now |
+| --- | --- | --- |
+| `addVertex()`, `addEdge()`, `removeVertex()`, `removeEdge()`, `setEdgeVertex()`, `changeId()` | raw pointer | `std::shared_ptr` |
+| `graph.vertex(id)`, `edge.vertex(i)`, `edge.vertices()`, `findGauge()` | raw pointer | `std::shared_ptr` |
+| `graph.vertices()`, `graph.edges()`, `activeVertices()`, `activeEdges()` | containers of raw pointers | containers of `std::shared_ptr` |
+| `indexMapping()` | container of raw pointers | unchanged |
+| `addParameter()`, `parameter()` | raw pointer | `std::shared_ptr` |
+| `setRobustKernel()`, `robustKernel()` | raw pointer | `std::shared_ptr` |
+| `setAlgorithm()`, `algorithm()`, `solver()` | raw pointer | `std::shared_ptr`, a `std::unique_ptr` can be moved into `setAlgorithm()` |
+| `addPreIterationAction()`, `addPostIterationAction()`, `addComputeErrorAction()` | raw pointer | `std::shared_ptr` |
+| `setUserData()`, `addUserData()` | raw pointer | `std::shared_ptr` |
+| `Factory::construct()` | raw pointer | `std::unique_ptr` |
+| `RobustKernelFactory::construct()`, `createVertex()` of an edge | raw pointer | `std::shared_ptr` |
+
+`EdgeSet` and `VertexSet` are a `std::unordered_set` of shared pointers instead of a `std::set`. Do not rely on the order of the elements.
+
+### Casting
+
+Replace `static_cast` and `dynamic_cast` by `std::static_pointer_cast` and `std::dynamic_pointer_cast`. Use `get()` for a raw pointer which does not own the element, e.g., within a loop:
+
+```cpp
+// before
+for (const auto& id_vertex : optimizer.vertices()) {
+  auto* v = static_cast<g2o::VertexSE2*>(id_vertex.second);
+}
+
+// now
+for (const auto& id_vertex : optimizer.vertices()) {
+  auto* v = static_cast<g2o::VertexSE2*>(id_vertex.second.get());
+}
+```
+
+### Pitfalls
+
+- Never create a `std::shared_ptr` from a raw pointer which is already owned by another one, e.g., `std::shared_ptr<g2o::VertexSE2>(ptr)` with `ptr` obtained by `get()`. This deletes the element twice.
+- Elements on the stack or as a member by value cannot be added to a graph. The option `G2O_NO_IMPLICIT_OWNERSHIP_OF_OBJECTS`, which let the caller manage the memory, has been removed. Keep a `std::shared_ptr` instead.
+- An element removed from the graph, or remaining after `clear()`, is released once the last `std::shared_ptr` to it is gone. An edge keeps its vertices alive, and a look-up of the edges, see below, keeps the edges alive.
+- A robust kernel can be shared by several edges. Changing its width by `setDelta()` then affects all of them.
+- Use an algorithm for a single optimizer only. It refers to the optimizer to which it was passed last.
+
+### Looking up the edges of a vertex
+
+Vertices do not store the edges connected to them, i.e., `Vertex::edges()` has been removed. Use the look-up provided by the graph, which has to be created again if the graph changes:
 
 ```cpp
 // before
@@ -63,7 +120,22 @@ if (found) {
 }
 ```
 
-Graphs cannot be copied. Use `addGraph()` to add the elements of another graph.
+Creating the look-up visits all the edges. Create it once before a loop and not for each vertex. For the same reason, `removeVertex()` visits all the edges of the graph.
+
+### User data
+
+The user data of a vertex or an edge is a vector instead of a linked list:
+
+```cpp
+// before
+for (auto* d = v->userData(); d; d = d->next()) { /* ... */ }
+// now
+for (const auto& d : v->userData()) { /* ... */ }
+```
+
+### Copying a graph
+
+Graphs cannot be copied. Use `addGraph()` to move the elements of another graph, which is empty afterwards.
 
 ## Algorithms and solvers
 
@@ -121,11 +193,96 @@ class VertexCircle : public g2o::BaseVertex<VertexCircle, 3, Eigen::Vector3d> {
 };
 ```
 
-- `BaseVertex` takes the derived class as its first template argument.
-- `oplusImpl()` receives an Eigen map and is not virtual.
-- `setToOriginImpl()` is no longer needed.
+- `BaseVertex` and `BaseDynamicVertex` take the derived class as their first template argument.
+- `oplusImpl()` receives an Eigen map and is not virtual. It has to be accessible by the base class, i.e., public.
+- `setToOriginImpl()` and `setToOrigin()` have been removed. Initialize the estimate in the constructor, if required.
 - `read()` and `write()` have been removed. Loading and saving is based on the vector returned by `g2o::TypeTraits`. Specialize it, if you use your own type for an estimate, a measurement, or a parameter. Override `additionalValues()` and `setAdditionalValues()` to store further values, e.g., the parameters of a camera.
-- Members are named `estimate_`, `measurement_`, `information_`, and `error_` instead of having a leading underscore.
+- The functions converting an estimate or a measurement to a vector, e.g., `setEstimateDataImpl()`, `getEstimateData()` or `measurementDimension()`, are implemented by the base class using `g2o::TypeTraits`. Remove your own implementation.
+- Members have a trailing instead of a leading underscore, e.g., `estimate_`, `measurement_`, `information_`, `error_`, `vertices_`, and `jacobianOplusXi_`.
+- The constant `Dimension` is named `kDimension`.
+- `EIGEN_MAKE_ALIGNED_OPERATOR_NEW` is not required, since g2o uses C++17.
+
+Within an edge, `vertexXnRaw<N>()` returns the raw pointer to a vertex. `vertexXn<N>()` returns a `std::shared_ptr`. Prefer the former for computing the error and the Jacobian, since it does not modify the reference count:
+
+```cpp
+// before
+class EdgePointOnCircle
+    : public g2o::BaseUnaryEdge<1, Eigen::Vector2d, VertexCircle> {
+ public:
+  bool read(std::istream& is) override;
+  bool write(std::ostream& os) const override;
+  void computeError() override {
+    const auto* circle = static_cast<const VertexCircle*>(vertex(0));
+    _error[0] = (_measurement - circle->estimate().head<2>()).norm() -
+                circle->estimate()(2);
+  }
+};
+
+// now
+class EdgePointOnCircle
+    : public g2o::BaseUnaryEdge<1, Eigen::Vector2d, VertexCircle> {
+ public:
+  void computeError() override {
+    const VertexCircle* circle = vertexXnRaw<0>();
+    error_[0] = (measurement_ - circle->estimate().head<2>()).norm() -
+                circle->estimate()(2);
+  }
+};
+```
+
+### Parameters and caches
+
+An edge does not have a member for its parameter anymore. It is stored in `parameters_`, and the cache is a `std::shared_ptr`:
+
+```cpp
+// before, with the members ParameterSE3Offset* offsetParam and CacheSE3Offset* cache
+EdgeWithOffset::EdgeWithOffset() {
+  resizeParameters(1);
+  installParameter(offsetParam, 0);
+}
+bool EdgeWithOffset::resolveCaches() {
+  g2o::ParameterVector pv(1);
+  pv[0] = offsetParam;
+  resolveCache(cache, (g2o::OptimizableGraph::Vertex*)_vertices[0],
+               "CACHE_SE3_OFFSET", pv);
+  return cache != nullptr;
+}
+
+// now, with the member std::shared_ptr<CacheSE3Offset> cache_
+EdgeWithOffset::EdgeWithOffset() {
+  resizeParameters(1);
+  installParameter<g2o::ParameterSE3Offset>(0);
+}
+bool EdgeWithOffset::resolveCaches() {
+  g2o::ParameterVector pv(1);
+  pv[0] = parameters_[0];
+  cache_ = resolveCache<g2o::CacheSE3Offset>(vertexXn<0>(), "CACHE_SE3_OFFSET",
+                                             pv);
+  return cache_ != nullptr;
+}
+```
+
+Derive your own parameter from `g2o::BaseParameter<T>`, which stores the value. Set it by `setParam()` and access it by `param()`. Override `update()` to compute derived values.
+
+| Before | Now |
+| --- | --- |
+| `ParameterSE2Offset::setOffset()`, `ParameterSE3Offset::setOffset()` | `setParam()` |
+| `offset()` of these types | `param()` |
+| `focal_length`, `principle_point` and `baseline` of `CameraParameters` | members of the value returned by `param()` |
+
+### Actions
+
+Actions receive references and return whether they were successful:
+
+```cpp
+// before
+g2o::HyperGraphAction* operator()(const g2o::HyperGraph* graph,
+                                  Parameters* parameters) override;
+// now
+bool operator()(const g2o::HyperGraph& graph, Parameters& parameters) override;
+```
+
+The same applies to `HyperGraphElementAction`. The actions for writing Gnuplot files have been removed.
 
 ## IDs
 
@@ -155,13 +312,39 @@ A `SparseBlockMatrix` can be moved, but not copied. Copying it lead to freeing t
 
 `multiply()` and `symmPermutation()` accept a reference to an existing matrix to re-use its memory.
 
+## Renamed and removed functions
+
+| Before | Now |
+| --- | --- |
+| `OptimizationAlgorithm::OK`, `Fail`, `Terminate` | `kOk`, `kFail`, `kTerminate` |
+| `HyperGraph::HGET_VERTEX`, ... | `HyperGraph::kHgetVertex`, ... |
+| `HyperGraph::UnassignedId`, `InvalidId` | `HyperGraph::kUnassignedId`, `kInvalidId` |
+| `OptimizableGraph::AT_PREITERATION`, ... | `OptimizableGraph::ActionType::kAtPreiteration`, ... |
+| `Vertex::hessian(i, j)`, `Vertex::b(i)` | `hessianMap()(i, j)`, `bMap()(i)` |
+| `Vertex::solveDirect()` returning the determinant | returns whether solving succeeded |
+| `Vertex::tempIndex()`, `setTempIndex()` | `hessianIndex()`, `setHessianIndex()` |
+| `Edge::createFrom()`, `createTo()` | `createVertex(0)`, `createVertex(1)` |
+| `EdgeSE2LotsOfXY::setSize()`, `EdgeSE3LotsOfXYZ::setSize()` | `resize()` |
+| `VertexSE3::setEstimateFromSE3Quat()`, `estimateAsSE3Quat()` | `setEstimate()` and `estimate()` using `g2o::internal::fromSE3Quat()` and `toSE3Quat()` |
+| `Edge_V_V_GICP`, `Edge_XYZ_VSC` | `EdgeVVGicp`, `EdgeXyzVsc` |
+| `removeVertex(v, detach)` | `removeVertex(v)`, which removes the edges of the vertex |
+| `detachVertex()`, `mergeVertices()`, `Vertex::graph()`, `Edge::graph()` | removed |
+| `VertexSE3Euler`, `EdgeSE3Euler`, `ParameterStereoCamera` | removed |
+
 ## Files and libraries
 
 - The `.hpp` files have been merged into the header with the same name, e.g., `g2o/core/block_solver.h`.
-- `g2o/core/ownership.h`, `g2o/core/io_helper.h`, `g2o/stuff/command_args.h` and `g2o/stuff/color_macros.h` have been removed. The programs of g2o use [CLI11](https://github.com/CLIUtils/CLI11) to parse the command line.
+- The headers including all the types of a library have been removed, e.g., `g2o/types/slam2d/types_slam2d.h` and `g2o/types/slam3d/types_slam3d.h`. Include the headers of the vertices and edges used by your code, e.g., `g2o/types/slam2d/vertex_se2.h`.
+- `g2o/core/ownership.h`, `g2o/core/io_helper.h`, `g2o/stuff/command_args.h`, `g2o/stuff/color_macros.h` and `g2o/stuff/opengl_wrapper.h` have been removed. The programs of g2o use [CLI11](https://github.com/CLIUtils/CLI11) to parse the command line.
 - The simulator is a library, see `g2o/simulator`.
 - The example `g2o_hierarchical` has been removed.
 - The Python bindings are part of this repository, see [python/README.md](../python/README.md).
+
+## Building
+
+- CMake 3.15 is required. The visualization and `g2o_viewer` require Qt 6. libQGLViewer is no longer used.
+- The options `G2O_NO_IMPLICIT_OWNERSHIP_OF_OBJECTS`, `G2O_FAST_MATH`, `BUILD_WITH_MARCH_NATIVE` and `BUILD_CODE_COVERAGE` have been removed. Pass the flags of the compiler by `CMAKE_CXX_FLAGS`, e.g., `-DCMAKE_CXX_FLAGS="-march=native"`. Compile your own code with the same `-march`, otherwise the alignment used by Eigen may differ.
+- Projects using the static libraries with CHOLMOD have to enable the language C, e.g., `project(name LANGUAGES C CXX)`.
 
 ## Releases
 
