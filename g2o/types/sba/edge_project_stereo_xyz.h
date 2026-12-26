@@ -56,8 +56,7 @@ class G2O_TYPES_SBA_API EdgeStereoSE3ProjectXYZ
 
   void linearizeOplus() override;
 
-  [[nodiscard]] Vector3 cam_project(const Vector3& trans_xyz,
-                                    const float& bf) const;
+  [[nodiscard]] Vector3 cam_project(const Vector3& trans_xyz, double bf) const;
 
   [[nodiscard]] std::vector<double> additionalValues() const override;
   bool setAdditionalValues(const std::vector<double>& values) override;

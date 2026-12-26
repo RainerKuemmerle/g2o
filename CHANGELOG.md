@@ -32,6 +32,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Marginals could be wrong for systems having more than 65536 rows.
 - Copying a `SparseBlockMatrix` freed its memory twice.
 - The parameters of the camera were lost when saving or loading `VertexCam`, `VertexSim3Expmap`, `EdgeSE3ProjectXYZ`, `EdgeStereoSE3ProjectXYZ` and their variants for optimizing only the pose.
+- `EdgeStereoSE3ProjectXYZ` and `EdgeStereoSE3ProjectXYZOnlyPose` partly used single precision to project a point.
 - g2opy: `compute_marginals()` raised a `TypeError`.
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: The graph and the world of a simulator were not kept alive.
