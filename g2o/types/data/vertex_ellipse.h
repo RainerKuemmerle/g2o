@@ -69,8 +69,12 @@ class G2O_TYPES_DATA_API VertexEllipse : public RobotData {
 
   void clearMatchingVertices() { matchingVertices_.clear(); }
 
-  const std::vector<int>& matchingVerticesIDs() { return matchingVerticesIDs_; }
-  void addMatchingVertexID(int id) { matchingVerticesIDs_.push_back(id); }
+  const std::vector<HyperGraph::IdType>& matchingVerticesIDs() {
+    return matchingVerticesIDs_;
+  }
+  void addMatchingVertexID(HyperGraph::IdType id) {
+    matchingVerticesIDs_.push_back(id);
+  }
   void clearMatchingVerticesIDs() { matchingVerticesIDs_.clear(); }
 
  protected:
@@ -78,7 +82,7 @@ class G2O_TYPES_DATA_API VertexEllipse : public RobotData {
   Matrix3F covariance_;
   mutable Matrix2F UMatrix_;
   mutable Vector2F singularValues_;
-  std::vector<int> matchingVerticesIDs_;
+  std::vector<HyperGraph::IdType> matchingVerticesIDs_;
   myVector2fVector matchingVertices_;
 };
 

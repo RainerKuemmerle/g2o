@@ -30,6 +30,8 @@
 #include <map>
 #include <memory>
 
+#include "g2o/core/hyper_graph.h"
+
 namespace g2o {
 
 class Parameter;
@@ -38,10 +40,11 @@ class OptimizableGraph;
 /**
  * \brief map id to parameters
  */
-class ParameterContainer : protected std::map<int, std::shared_ptr<Parameter>> {
+class ParameterContainer
+    : protected std::map<HyperGraph::IdType, std::shared_ptr<Parameter>> {
  public:
   friend OptimizableGraph;
-  using BaseClass = std::map<int, std::shared_ptr<Parameter>>;
+  using BaseClass = std::map<HyperGraph::IdType, std::shared_ptr<Parameter>>;
 
   /**
    * create a container for the parameters.
@@ -51,10 +54,11 @@ class ParameterContainer : protected std::map<int, std::shared_ptr<Parameter>> {
   //! add parameter to the container
   bool addParameter(std::shared_ptr<Parameter> p);
   //! return a parameter based on its ID
-  [[nodiscard]] std::shared_ptr<Parameter> getParameter(int id) const;
+  [[nodiscard]] std::shared_ptr<Parameter> getParameter(
+      HyperGraph::IdType id) const;
   //! remove a parameter from the container and returns the formerly stored
   //! parameter
-  std::shared_ptr<Parameter> detachParameter(int id);
+  std::shared_ptr<Parameter> detachParameter(HyperGraph::IdType id);
 
   // stuff of the base class that should re-appear
   using BaseClass::begin;

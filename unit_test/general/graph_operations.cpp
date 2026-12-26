@@ -310,7 +310,7 @@ TEST(General, GraphAddGraph) {
   optimizer->addEdge(e1);
 
   auto extractVertexIds = [](const g2o::SparseOptimizer& graph) {
-    std::vector<int> vertex_ids;
+    std::vector<g2o::HyperGraph::IdType> vertex_ids;
     for (const auto& id_v : graph.vertices()) vertex_ids.push_back(id_v.first);
     return vertex_ids;
   };
@@ -326,13 +326,15 @@ TEST(General, GraphAddGraph) {
   };
 
   auto extractParamIds = [](const g2o::SparseOptimizer& graph) {
-    std::vector<int> param_ids;
+    std::vector<g2o::HyperGraph::IdType> param_ids;
     for (const auto& p : graph.parameters()) param_ids.push_back(p.first);
     return param_ids;
   };
 
-  const std::vector<int> param_ids = extractParamIds(*optimizer);
-  const std::vector<int> vertex_ids = extractVertexIds(*optimizer);
+  const std::vector<g2o::HyperGraph::IdType> param_ids =
+      extractParamIds(*optimizer);
+  const std::vector<g2o::HyperGraph::IdType> vertex_ids =
+      extractVertexIds(*optimizer);
   const std::vector<std::pair<int, int>> edge_ids = extractEdgeIds(*optimizer);
 
   g2o::SparseOptimizer fresh_graph;
@@ -581,8 +583,8 @@ class GeneralGraphOperations : public ::testing::Test {
   }
 
   //! returns the expected Vertex IDs of the fixture
-  [[nodiscard]] std::vector<int> fixedIds() const {
-    std::vector<int> result;
+  [[nodiscard]] std::vector<g2o::HyperGraph::IdType> fixedIds() const {
+    std::vector<g2o::HyperGraph::IdType> result;
     for (const auto& idV : optimizer_->vertices()) {
       auto* v = dynamic_cast<g2o::OptimizableGraph::Vertex*>(idV.second.get());
       if (v->fixed()) result.push_back(v->id());
@@ -1075,10 +1077,12 @@ class TreeVisitor : public g2o::HyperDijkstra::TreeAction {
     return 1.;
   }
 
-  const std::unordered_set<int>& visitedIds() const { return visited_ids_; }
+  const std::unordered_set<g2o::HyperGraph::IdType>& visitedIds() const {
+    return visited_ids_;
+  }
 
  protected:
-  std::unordered_set<int> visited_ids_;
+  std::unordered_set<g2o::HyperGraph::IdType> visited_ids_;
 };
 
 std::vector<int> range_helper(int range) {

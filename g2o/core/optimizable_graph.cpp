@@ -154,7 +154,7 @@ VectorX::MapType OptimizableGraph::Vertex::bMap() const {
   return VectorX::MapType(bData(), dim);
 }
 
-bool OptimizableGraph::Edge::setParameterId(int argNum, int paramId) {
+bool OptimizableGraph::Edge::setParameterId(int argNum, IdType paramId) {
   if (static_cast<int>(parameters_.size()) <= argNum) return false;
   if (argNum < 0) return false;
   parameters_[argNum] = nullptr;
@@ -165,7 +165,7 @@ bool OptimizableGraph::Edge::setParameterId(int argNum, int paramId) {
 bool OptimizableGraph::Edge::resolveParameters(const OptimizableGraph& graph) {
   assert(parameters_.size() == parameterIds_.size());
   for (decltype(parameters_)::size_type i = 0; i < parameters_.size(); i++) {
-    const int index = parameterIds_[i];
+    const IdType index = parameterIds_[i];
     parameters_[i] = graph.parameter(index);
     if (!parameters_[i]) {
       G2O_CRITICAL(
@@ -262,12 +262,12 @@ bool OptimizableGraph::addEdge(const std::shared_ptr<HyperGraph::Edge>& he) {
   return true;
 }
 
-std::shared_ptr<OptimizableGraph::Vertex> OptimizableGraph::vertex(int id) {
+std::shared_ptr<OptimizableGraph::Vertex> OptimizableGraph::vertex(IdType id) {
   return std::static_pointer_cast<Vertex>(HyperGraph::vertex(id));
 }
 
 std::shared_ptr<const OptimizableGraph::Vertex> OptimizableGraph::vertex(
-    int id) const {
+    IdType id) const {
   return std::static_pointer_cast<const OptimizableGraph::Vertex>(
       HyperGraph::vertex(id));
 }
@@ -436,8 +436,8 @@ bool OptimizableGraph::load(std::istream& is, io::Format format) {
     auto edge = std::static_pointer_cast<Edge>(graph_element);
     edge->resize(abstract_edge.ids.size());
     bool vertsOkay = true;
-    for (std::vector<int>::size_type l = 0; l < abstract_edge.ids.size(); ++l) {
-      const int vertexId = abstract_edge.ids[l];
+    for (size_t l = 0; l < abstract_edge.ids.size(); ++l) {
+      const IdType vertexId = abstract_edge.ids[l];
       if (vertexId != HyperGraph::kUnassignedId) {
         auto v = vertex(vertexId);
         if (!v) {
@@ -726,10 +726,10 @@ bool OptimizableGraph::saveEdge(AbstractGraph& abstract_graph,
     G2O_WARN("Got empty tag for edge while saving");
     return false;
   }
-  std::vector<int> ids;
+  std::vector<IdType> ids;
   ids.reserve(e->vertices().size());
   for (const auto& vertex : e->vertices()) {
-    ids.push_back(vertex ? vertex->id() : HyperGraph::kUnassignedId);
+    ids.push_back(vertex ? vertex->id() : IdType{HyperGraph::kUnassignedId});
   }
   std::vector<double> data(e->measurementDimension());
   e->getMeasurementData(data.data());
@@ -772,7 +772,7 @@ bool OptimizableGraph::verifyInformationMatrices(bool verbose) const {
     allEdgeOk = allEdgeOk && okay;
     if (!okay) {
       if (verbose) {
-        std::vector<int> ids;
+        std::vector<IdType> ids;
         ids.reserve(e->vertices().size());
         for (const auto& v : e->vertices()) ids.push_back(v->id());
         if (!isSymmetric)

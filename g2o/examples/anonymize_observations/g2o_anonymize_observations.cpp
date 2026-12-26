@@ -58,7 +58,7 @@ bool anonymizePoseEdge(const std::shared_ptr<HyperGraph::Edge>& e_,
   auto from = e->vertex(0);
   auto to = e->vertex(1);
   if (from && to && from != to) {
-    int deltaId = abs(from->id() - to->id());
+    const auto deltaId = std::abs(from->id() - to->id());
     if (deltaId > 1) {
       if (from->id() > to->id()) {
         g.setEdgeVertex(e, 0, nullptr);

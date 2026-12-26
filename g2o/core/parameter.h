@@ -42,8 +42,8 @@ class G2O_CORE_API Parameter : public HyperGraph::HyperGraphElement {
   Parameter() = default;
   ~Parameter() override = default;
 
-  [[nodiscard]] int id() const { return id_; }
-  void setId(int id_);
+  [[nodiscard]] HyperGraph::IdType id() const { return id_; }
+  void setId(HyperGraph::IdType id);
   [[nodiscard]] HyperGraph::HyperGraphElementType elementType() const final {
     return HyperGraph::kHgetParameter;
   }
@@ -58,7 +58,7 @@ class G2O_CORE_API Parameter : public HyperGraph::HyperGraphElement {
       const std::vector<double>& data) = 0;
 
  protected:
-  int id_ = -1;
+  HyperGraph::IdType id_ = -1;
 };
 
 template <typename T>

@@ -77,7 +77,7 @@ std::optional<AbstractGraph> IoG2O::load(std::istream& input) {
 
     // handle FIX command encoded in the input
     if (token == "FIX") {
-      int id;
+      HyperGraph::IdType id;
       while (current_line >> id) {
         result.fixed().emplace_back(id);
         G2O_TRACE("Fixing vertex {}", id);

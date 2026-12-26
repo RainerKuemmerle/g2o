@@ -71,7 +71,7 @@ bool SensorPose3D::isVisible(SensorPose3D::WorldObjectType* to) {
 void SensorPose3D::sense(BaseRobot& robot, World& world) {
   robotPoseVertex_ = robotPoseVertex<PoseVertexType>(robot, world);
 
-  std::unordered_set<int> poses_to_ignore;
+  std::unordered_set<HyperGraph::IdType> poses_to_ignore;
   int count = 0;
   for (auto it = robot.trajectory().rbegin();
        it != robot.trajectory().rend() && count < stepsToIgnore_; ++it) {

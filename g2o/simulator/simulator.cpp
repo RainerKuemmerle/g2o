@@ -69,11 +69,12 @@ void World::addRobot(std::unique_ptr<BaseRobot> robot) {
   robots_.emplace_back(std::move(robot));
 }
 
-int World::addWorldObject(std::unique_ptr<BaseWorldObject> object) {
+HyperGraph::IdType World::addWorldObject(
+    std::unique_ptr<BaseWorldObject> object) {
   if (!object->vertex()) return -1;
   object->vertex()->setId(runningId_++);
   graph().addVertex(object->vertex());
-  const int id = object->vertex()->id();
+  const HyperGraph::IdType id = object->vertex()->id();
   objects_.emplace_back(std::move(object));
   return id;
 }
@@ -100,7 +101,7 @@ void Simulator::finalize() {
     iter = world_.graph().vertices().erase(iter);
   }
   // Drop parameters without any edge
-  std::unordered_set<int> connected_parameters;
+  std::unordered_set<HyperGraph::IdType> connected_parameters;
   for (const auto& edge_ptr : world_.graph().edges()) {
     auto* edge = static_cast<OptimizableGraph::Edge*>(edge_ptr.get());
     for (const auto& p_id : edge->parameterIds()) {

@@ -30,6 +30,7 @@
 #include <bitset>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <iosfwd>
 #include <memory>
 #include <unordered_map>
@@ -50,11 +51,14 @@ namespace g2o {
    algorithms that operate transparently on edges or vertices (see
    HyperGraphAction).
 
-   The vertices are uniquely identified by an int id, while the edges are
+   The vertices are uniquely identified by an id, while the edges are
    identfied by their pointers.
  */
 class G2O_CORE_API HyperGraph {
  public:
+  //! type for the ID of vertices, edges, and parameters
+  using IdType = std::int64_t;
+
   /**
    * \brief enum of all the types we have in our graphs
    */
@@ -67,7 +71,7 @@ class G2O_CORE_API HyperGraph {
     kHgetNumElems  // keep as last elem
   };
 
-  enum G2O_CORE_API HyperGraphDefaultIds {
+  enum G2O_CORE_API HyperGraphDefaultIds : IdType {
     kUnassignedId = -1,
     kInvalidId = -2
   };
@@ -132,24 +136,24 @@ class G2O_CORE_API HyperGraph {
   using EdgeSet = std::unordered_set<std::shared_ptr<Edge>>;
   using VertexSet = std::unordered_set<std::shared_ptr<Vertex>>;
 
-  using VertexIDMap = std::unordered_map<int, std::shared_ptr<Vertex>>;
+  using VertexIDMap = std::unordered_map<IdType, std::shared_ptr<Vertex>>;
   using VertexContainer = std::vector<std::shared_ptr<Vertex>>;
 
   //! abstract Vertex, your types must derive from that one
   class G2O_CORE_API Vertex : public HyperGraphElement {
    public:
     //! creates a vertex having an ID specified by the argument
-    explicit Vertex(int id = kInvalidId);
+    explicit Vertex(IdType id = kInvalidId);
     ~Vertex() override;
     //! returns the id
-    [[nodiscard]] int id() const { return id_; }
-    virtual void setId(int newId) { id_ = newId; }
+    [[nodiscard]] IdType id() const { return id_; }
+    virtual void setId(IdType newId) { id_ = newId; }
     [[nodiscard]] HyperGraphElementType elementType() const final {
       return HyperGraphElementType::kHgetVertex;
     }
 
    protected:
-    int id_;
+    IdType id_;
   };
 
   /**
@@ -160,7 +164,7 @@ class G2O_CORE_API HyperGraph {
   class G2O_CORE_API Edge : public HyperGraphElement {
    public:
     //! creates and empty edge with no vertices
-    explicit Edge(int id = kInvalidId);
+    explicit Edge(IdType id = kInvalidId);
     ~Edge() override;
 
     /**
@@ -199,8 +203,8 @@ class G2O_CORE_API HyperGraph {
       vertices_[i] = std::move(v);
     }
 
-    [[nodiscard]] int id() const { return id_; }
-    void setId(int id);
+    [[nodiscard]] IdType id() const { return id_; }
+    void setId(IdType id);
     [[nodiscard]] HyperGraphElementType elementType() const final {
       return HyperGraphElementType::kHgetEdge;
     }
@@ -209,19 +213,19 @@ class G2O_CORE_API HyperGraph {
 
    protected:
     VertexContainer vertices_;
-    int id_;  ///< unique id
+    IdType id_;  ///< unique id
   };
 
   class G2O_CORE_API VertexIDEdges {
    public:
     friend HyperGraph;
     using LookupTable =
-        std::unordered_map<int, std::vector<std::shared_ptr<Edge>>>;
+        std::unordered_map<IdType, std::vector<std::shared_ptr<Edge>>>;
     using LookupResult = std::pair<LookupTable::const_iterator, bool>;
 
     VertexIDEdges() = default;
 
-    LookupResult lookup(int id) const;
+    LookupResult lookup(IdType id) const;
     std::size_t hashOfGraph() const { return hash_; }
 
    protected:
@@ -236,10 +240,10 @@ class G2O_CORE_API HyperGraph {
 
   //! returns a vertex <i>id</i> in the hyper-graph, or 0 if the vertex id is
   //! not present
-  std::shared_ptr<Vertex> vertex(int id);
+  std::shared_ptr<Vertex> vertex(IdType id);
   //! returns a vertex <i>id</i> in the hyper-graph, or 0 if the vertex id is
   //! not present
-  std::shared_ptr<const Vertex> vertex(int id) const;
+  std::shared_ptr<const Vertex> vertex(IdType id) const;
 
   //! removes a vertex from the graph. Returns true on success (vertex was
   //! present)
@@ -286,7 +290,7 @@ class G2O_CORE_API HyperGraph {
    bookkeeping
    @ returns false if the vertex is not in the graph;
    */
-  virtual bool changeId(std::shared_ptr<Vertex>& v, int newId);
+  virtual bool changeId(std::shared_ptr<Vertex>& v, IdType newId);
 
   /** Creates a Lookup from VertexID to the edges connecting the vertex */
   virtual VertexIDEdges createVertexEdgeLookup() const;

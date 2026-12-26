@@ -87,14 +87,14 @@ class G2O_SIMULATOR_API BaseRobot {
   const std::vector<std::unique_ptr<BaseSensor>>& sensors() { return sensors_; }
   virtual void sense(World& world);
 
-  [[nodiscard]] const std::vector<int>& trajectory() const {
+  [[nodiscard]] const std::vector<HyperGraph::IdType>& trajectory() const {
     return trajectory_;
   }
 
  protected:
   std::vector<std::unique_ptr<BaseSensor>> sensors_;
   std::string name_;
-  std::vector<int> trajectory_;
+  std::vector<HyperGraph::IdType> trajectory_;
 };
 
 class G2O_SIMULATOR_API World {
@@ -107,7 +107,8 @@ class G2O_SIMULATOR_API World {
   const OptimizableGraph& graph() const { return graph_; }
   void addRobot(std::unique_ptr<BaseRobot> robot);
   //! returns the ID of the added object
-  int addWorldObject(std::unique_ptr<BaseWorldObject> worldObject);
+  HyperGraph::IdType addWorldObject(
+      std::unique_ptr<BaseWorldObject> worldObject);
   bool addParameter(const std::shared_ptr<Parameter>& p);
 
   [[nodiscard]] const std::vector<std::unique_ptr<BaseWorldObject>>& objects()
@@ -122,8 +123,8 @@ class G2O_SIMULATOR_API World {
   std::vector<std::unique_ptr<BaseWorldObject>> objects_;
   std::vector<std::unique_ptr<BaseRobot>> robots_;
   OptimizableGraph graph_;
-  int runningId_ = 0;
-  int paramId_ = 0;
+  HyperGraph::IdType runningId_ = 0;
+  HyperGraph::IdType paramId_ = 0;
 };
 
 template <class RobotPoseObject>
@@ -143,7 +144,7 @@ class Robot : public BaseRobot {
     auto po = std::make_unique<PoseObject>();
     po->vertex()->setEstimate(pose_);
     po->vertex()->setFixed(trajectory_.empty());
-    const int pose_id = world.addWorldObject(std::move(po));
+    const HyperGraph::IdType pose_id = world.addWorldObject(std::move(po));
     trajectory_.emplace_back(pose_id);
   }
 
@@ -172,7 +173,7 @@ class G2O_SIMULATOR_API BaseSensor {
   }
 
   template <typename T>
-  std::shared_ptr<T> robotPoseVertexForId(int id, World& world) {
+  std::shared_ptr<T> robotPoseVertexForId(HyperGraph::IdType id, World& world) {
     return std::dynamic_pointer_cast<T>(world.graph().vertex(id));
   }
 
