@@ -9,6 +9,13 @@ on:
 
   release:
 
+  workflow_dispatch:
+    inputs:
+      sanitizer:
+        description: "Run the unit tests with ASan / UBSan"
+        type: boolean
+        default: false
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -75,6 +82,8 @@ jobs:
 
   sanitizer:
     name: ASan / UBSan
+    # Requires a separate build. Hence, skipped for pull requests.
+    if: github.event_name == 'push' || inputs.sanitizer
     runs-on: ubuntu-latest
     env:
       ASAN_OPTIONS: detect_leaks=1
