@@ -108,11 +108,13 @@ bool HyperGraph::addVertex(const std::shared_ptr<Vertex>& v) {
 
 /**
  * changes the id of a vertex already in the graph, and updates the bookkeeping
- @ returns false if the vertex is not in the graph;
+ @ returns false if the vertex is not in the graph or newId is already used;
 */
 bool HyperGraph::changeId(std::shared_ptr<Vertex>& v, IdType newId) {
   auto v2 = vertex(v->id());
   if (v != v2) return false;
+  if (newId == v->id()) return true;
+  if (vertices_.count(newId) > 0) return false;
   vertices_.erase(v->id());
   v->setId(newId);
   vertices_.emplace(v->id(), v);
