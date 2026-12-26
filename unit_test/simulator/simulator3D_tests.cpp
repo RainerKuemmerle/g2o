@@ -25,7 +25,9 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
+#include <map>
 #include <unordered_set>
+#include <vector>
 
 #include "gmock/gmock.h"
 #include "unit_test/test_helper/graph_functions.h"
@@ -87,6 +89,42 @@ TEST(Simulator3D, NoLandmarks) {
   EXPECT_THAT(graph.vertices(), SizeIs(0));
   EXPECT_THAT(graph.edges(), IsEmpty());
   EXPECT_THAT(graph.parameters(), SizeIs(0));
+}
+
+TEST(Simulator3D, SameSeedSameGraph) {
+  using Measurements =
+      std::multimap<std::vector<HyperGraph::IdType>, std::vector<double>>;
+  auto measurements = [](const Simulator3D& simulator) {
+    Measurements result;
+    for (const auto& edge : simulator.graph().edges()) {
+      const auto* e = static_cast<const OptimizableGraph::Edge*>(edge.get());
+      std::vector<HyperGraph::IdType> ids;
+      for (const auto& v : e->vertices()) ids.push_back(v->id());
+      std::vector<double> data(e->measurementDimension());
+      EXPECT_TRUE(e->getMeasurementData(data.data()));
+      result.emplace(ids, data);
+    }
+    return result;
+  };
+  auto simulate = [](Simulator3D& simulator) {
+    simulator.config.hasOdom = true;
+    simulator.config.hasPointSensor = true;
+    simulator.config.nlandmarks = 100;
+    simulator.seed(42);
+    simulator.setup();
+    simulator.simulate();
+  };
+  Simulator3D first;
+  Simulator3D second;
+  simulate(first);
+  simulate(second);
+
+  ASSERT_THAT(second.graph().vertices(),
+              SizeIs(first.graph().vertices().size()));
+  ASSERT_THAT(second.graph().edges(), SizeIs(first.graph().edges().size()));
+  // The initial estimate depends on the order of the edges in memory, hence, we
+  // compare the measurements
+  EXPECT_THAT(measurements(second), ContainerEq(measurements(first)));
 }
 
 class Simulator3DTests : public ::testing::TestWithParam<Simulator3D::Config> {

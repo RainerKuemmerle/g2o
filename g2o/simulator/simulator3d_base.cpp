@@ -50,7 +50,7 @@ void Simulator3D::setup() {
     auto landmark = std::make_unique<WorldObjectTrackXYZ>();
     double x = sampleUniform(-.5, .5, &generator_) * config.worldSize;
     double y = sampleUniform(-.5, .5, &generator_) * config.worldSize;
-    double z = sampleUniform(-.5, .5);
+    double z = sampleUniform(-.5, .5, &generator_);
     landmark->vertex()->setEstimate(Vector3(x, y, z));
     world_.addWorldObject(std::move(landmark));
   }
@@ -139,6 +139,7 @@ void Simulator3D::setup() {
 }
 void Simulator3D::simulate() {
   const Config& sim_conf = config;
+  std::mt19937& generator = generator_;
 
   for (const auto& robot : world_.robots()) {
     auto* rob2d = dynamic_cast<Robot3D*>(robot.get());
@@ -188,9 +189,9 @@ void Simulator3D::simulate() {
       }();
 
       const Isometry3 move = [&pose, &dtheta, &moveStraight, &moveLeft,
-                              &moveRight]() {
+                              &moveRight, &generator]() {
         if (dtheta.has_value()) {
-          Isometry3 result;
+          Isometry3 result = Isometry3::Identity();
           result.linear() = pose.rotation().inverse() * dtheta.value();
           AngleAxis aa(result.linear());
           if (std::abs(aa.angle()) < std::numeric_limits<double>::epsilon()) {
@@ -200,7 +201,7 @@ void Simulator3D::simulate() {
         }
         constexpr double kPStraight = 0.7;
         constexpr double kPLeft = 0.15;
-        const double sampled = sampleUniform();
+        const double sampled = sampleUniform(0., 1., &generator);
         if (sampled < kPStraight) return moveStraight;       // NOLINT
         if (sampled < kPStraight + kPLeft) return moveLeft;  // NOLINT
         return moveRight;                                    // NOLINT
