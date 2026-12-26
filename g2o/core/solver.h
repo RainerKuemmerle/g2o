@@ -28,10 +28,12 @@
 #define G2O_SOLVER_H
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "g2o/core/dynamic_aligned_buffer.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/g2o_core_api.h"
 #include "g2o/core/hyper_graph.h"
@@ -82,7 +84,7 @@ class G2O_CORE_API Solver {
    */
   virtual bool computeMarginals(
       SparseBlockMatrix<MatrixX>& spinv,
-      const std::vector<std::pair<int, int> >& blockIndices) = 0;
+      const std::vector<std::pair<int, int>>& blockIndices) = 0;
 
   /**
    * update the system while performing Levenberg, i.e., modifying the diagonal
@@ -100,11 +102,11 @@ class G2O_CORE_API Solver {
   virtual void restoreDiagonal() = 0;
 
   //! return x, the solution vector
-  double* x() { return x_; }
-  [[nodiscard]] const double* x() const { return x_; }
+  double* x() { return x_.get(); }
+  [[nodiscard]] const double* x() const { return x_.get(); }
   //! return b, the right hand side of the system
-  double* b() { return b_; }
-  [[nodiscard]] const double* b() const { return b_; }
+  double* b() { return b_.get(); }
+  [[nodiscard]] const double* b() const { return b_.get(); }
 
   //! return the size of the solution vector (x) and b
   [[nodiscard]] size_t vectorSize() const { return xSize_; }
@@ -145,8 +147,10 @@ class G2O_CORE_API Solver {
 
  protected:
   SparseOptimizer* optimizer_{nullptr};
-  double* x_{nullptr};
-  double* b_{nullptr};
+  using AlignedVector = std::unique_ptr<double[], AlignedDeleter<double>>;
+
+  AlignedVector x_;
+  AlignedVector b_;
   size_t xSize_{0}, maxXSize_{0};
   bool isLevenberg_{false};  ///< Solve the system with Levenberg-Marquardt
   size_t additionalVectorSpace_{0};

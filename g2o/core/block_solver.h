@@ -484,7 +484,7 @@ template <typename Traits>
 bool BlockSolver<Traits>::solve() {
   if (!doSchur_) {
     double t = get_monotonic_time();
-    bool ok = linearSolver_->solve(*Hpp_, x_, b_);
+    bool ok = linearSolver_->solve(*Hpp_, x_.get(), b_.get());
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
       globalStats->timeLinearSolver = get_monotonic_time() - t;
@@ -575,7 +575,7 @@ bool BlockSolver<Traits>::solve() {
   }
 
   // _bschur = _b for calling solver, and not touching _b
-  memcpy(bschur_.get(), b_, sizePoses_ * sizeof(double));
+  memcpy(bschur_.get(), b_.get(), sizePoses_ * sizeof(double));
   for (int i = 0; i < sizePoses_; ++i) {
     bschur_[i] -= coefficients_[i];
   }
@@ -586,7 +586,7 @@ bool BlockSolver<Traits>::solve() {
   }
 
   t = get_monotonic_time();
-  bool solvedPoses = linearSolver_->solve(*Hschur_, x_, bschur_.get());
+  bool solvedPoses = linearSolver_->solve(*Hschur_, x_.get(), bschur_.get());
   if (globalStats) {
     globalStats->timeLinearSolver = get_monotonic_time() - t;
     globalStats->hessianPoseDimension = Hpp_->cols();
@@ -599,12 +599,12 @@ bool BlockSolver<Traits>::solve() {
 
   // _x contains the solution for the poses, now applying it to the landmarks to
   // get the new part of the solution;
-  double* xp = x_;
+  double* xp = x_.get();
   double* cp = coefficients_.get();
 
-  double* xl = x_ + sizePoses_;
+  double* xl = x_.get() + sizePoses_;
   double* cl = cp + sizePoses_;
-  double* bl = b_ + sizePoses_;
+  double* bl = b_.get() + sizePoses_;
 
   // cp = -xp
   for (int i = 0; i < sizePoses_; ++i) cp[i] = -xp[i];
@@ -702,7 +702,7 @@ bool BlockSolver<Traits>::buildSystem() {
   for (auto* v : optimizer_->indexMapping()) {
     int iBase = v->colInHessian();
     if (v->marginalized()) iBase += sizePoses_;
-    v->copyB(b_ + iBase);
+    v->copyB(b_.get() + iBase);
   }
 
   return false;
