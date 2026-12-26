@@ -65,6 +65,67 @@ jobs:
     - name: Test (ctest)
       run: ctest --test-dir ${{github.workspace}}/build --output-on-failure -j $(nproc)
 
+  sanitizer:
+    name: ASan / UBSan
+    runs-on: ubuntu-latest
+    env:
+      ASAN_OPTIONS: detect_leaks=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 25
+
+    - name: ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+          key: sanitizer-${{ runner.os }}
+          max-size: 2000M
+
+    - name: Install dependencies on Ubuntu
+      run: |
+          sudo apt update
+          sudo apt install libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+
+    - name: Configure CMake
+      run: cmake -B ${{github.workspace}}/build -DG2O_SANITIZE=address,undefined -DBUILD_UNITTESTS=ON -DG2O_BUILD_APPS=OFF -DG2O_BUILD_EXAMPLES=OFF -DG2O_USE_OPENGL=OFF -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+    - name: Build
+      run: cmake --build ${{github.workspace}}/build -j $(nproc)
+
+    - name: Test
+      run: ctest --test-dir ${{github.workspace}}/build --output-on-failure -j $(nproc)
+
+  consumer:
+    name: Installed CMake package
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 25
+
+    - name: ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+          key: consumer-${{ runner.os }}
+          max-size: 2000M
+
+    - name: Install dependencies on Ubuntu
+      run: |
+          sudo apt update
+          sudo apt install libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+
+    - name: Build and install g2o
+      run: |
+          cmake -B build -DG2O_BUILD_APPS=OFF -DG2O_BUILD_EXAMPLES=OFF -DG2O_USE_OPENGL=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${{runner.temp}}/g2o-install -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build -j $(nproc) --target install
+
+    - name: Build and run a project using the installed package
+      run: |
+          cmake -S unit_test/cmake_consumer -B ${{runner.temp}}/consumer -DCMAKE_PREFIX_PATH=${{runner.temp}}/g2o-install
+          cmake --build ${{runner.temp}}/consumer
+          ctest --test-dir ${{runner.temp}}/consumer --output-on-failure
+
   build:
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
