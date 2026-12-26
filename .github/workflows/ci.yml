@@ -132,7 +132,7 @@ jobs:
       run: |
           cmake -S unit_test/cmake_consumer -B ${{runner.temp}}/consumer -DCMAKE_PREFIX_PATH=${{runner.temp}}/g2o-install
           cmake --build ${{runner.temp}}/consumer
-          ctest --test-dir ${{runner.temp}}/consumer --output-on-failure
+          LD_LIBRARY_PATH=${{runner.temp}}/g2o-install/lib ctest --test-dir ${{runner.temp}}/consumer --output-on-failure
 
   build:
     name: ${{ matrix.config.name }}
