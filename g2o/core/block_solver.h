@@ -173,6 +173,12 @@ class BlockSolver : public BlockSolverBase {
   }
 
  protected:
+  /**
+   * Compute the Schur complement, i.e., Hschur_, along with DInvSchur_ and
+   * coefficients_
+   */
+  void computeSchurComplement();
+
   void resize(int* blockPoseIndices, int numPoseBlocks,
               int* blockLandmarkIndices, int numLandmarkBlocks, int totalDim);
 
@@ -481,24 +487,7 @@ bool BlockSolver<Traits>::updateStructure(
 }
 
 template <typename Traits>
-bool BlockSolver<Traits>::solve() {
-  if (!doSchur_) {
-    double t = get_monotonic_time();
-    bool ok = linearSolver_->solve(*Hpp_, x_.get(), b_.get());
-    G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
-    if (globalStats) {
-      globalStats->timeLinearSolver = get_monotonic_time() - t;
-      globalStats->hessianDimension = globalStats->hessianPoseDimension =
-          Hpp_->cols();
-    }
-    return ok;
-  }
-
-  // schur thing
-
-  // backup the coefficient matrix
-  double t = get_monotonic_time();
-
+void BlockSolver<Traits>::computeSchurComplement() {
   // _Hschur = _Hpp, but keeping the pattern of _Hschur
   Hschur_->clear();
   Hpp_->add(*Hschur_);
@@ -573,6 +562,28 @@ bool BlockSolver<Traits>::solve() {
       }
     }
   }
+}
+
+template <typename Traits>
+bool BlockSolver<Traits>::solve() {
+  if (!doSchur_) {
+    double t = get_monotonic_time();
+    bool ok = linearSolver_->solve(*Hpp_, x_.get(), b_.get());
+    G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
+    if (globalStats) {
+      globalStats->timeLinearSolver = get_monotonic_time() - t;
+      globalStats->hessianDimension = globalStats->hessianPoseDimension =
+          Hpp_->cols();
+    }
+    return ok;
+  }
+
+  // schur thing
+
+  // backup the coefficient matrix
+  double t = get_monotonic_time();
+
+  computeSchurComplement();
 
   // _bschur = _b for calling solver, and not touching _b
   memcpy(bschur_.get(), b_.get(), sizePoses_ * sizeof(double));
@@ -629,7 +640,19 @@ bool BlockSolver<Traits>::computeMarginals(
     SparseBlockMatrix<MatrixX>& spinv,
     const std::vector<std::pair<int, int>>& blockIndices) {
   double t = get_monotonic_time();
-  bool ok = linearSolver_->solvePattern(spinv, blockIndices, *Hpp_);
+  for (const auto& [row, col] : blockIndices) {
+    if (row < 0 || col < 0 || row >= numPoses_ || col >= numPoses_) {
+      G2O_ERROR(
+          "computeMarginals(): No covariance available for block ({}, {}). The "
+          "vertex is either fixed, marginalized, or not active",
+          row, col);
+      return false;
+    }
+  }
+  // The last call to solve() might have included a damping factor
+  if (doSchur_) computeSchurComplement();
+  bool ok = linearSolver_->solvePattern(spinv, blockIndices,
+                                        doSchur_ ? *Hschur_ : *Hpp_);
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
     globalStats->timeMarginals = get_monotonic_time() - t;
