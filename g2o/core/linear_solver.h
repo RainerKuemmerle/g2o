@@ -29,8 +29,12 @@
 
 #include <cassert>
 #include <functional>
+#include <vector>
 
+#include "g2o/core/block_ordering.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
+#include "g2o/core/matrix_structure.h"
 #include "g2o/core/sparse_block_matrix.h"
 #include "g2o/core/sparse_block_matrix_ccs.h"
 
@@ -113,6 +117,25 @@ class LinearSolver {
     }
     delete[] blocks;
     blocks = nullptr;
+  }
+
+  /**
+   * Compute a fill-in reducing ordering of the blocks.
+   * @param A the matrix, only the upper triangle is considered
+   * @param structure is set to the block structure of A
+   * @param orderingFunction computes a single ordering, e.g., by AMD
+   * @param ordering the block placed at each position (output)
+   */
+  static bool computeBlockOrdering(const SparseBlockMatrix<MatrixType>& A,
+                                   MatrixStructure& structure,
+                                   const OrderingFunction& orderingFunction,
+                                   VectorXI& ordering) {
+    A.fillBlockStructure(structure);
+    std::vector<int> blockSizes(A.blockCols().size());
+    for (size_t i = 0; i < blockSizes.size(); ++i)
+      blockSizes[i] = A.colsOfBlock(i);
+    return computeBestOrdering(structure, blockSizes, orderingFunction,
+                               ordering);
   }
 
   /**

@@ -12,6 +12,7 @@ base_vertex.h               marginal_covariance_cholesky.h
 base_vertex.cpp             matrix_structure.cpp
 batch_stats.cpp             matrix_structure.h
 batch_stats.h               openmp_mutex.h
+block_ordering.h            block_ordering.cpp
 block_solver.h              block_solver.cpp
 parameter.cpp               parameter.h
 cache.cpp                   cache.h

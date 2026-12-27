@@ -1,5 +1,6 @@
 add_library(solver_eigen ${G2O_LIB_TYPE}
   solver_eigen.cpp
+  eigen_amd.h
   linear_solver_eigen.h
   linear_solver_block_cholesky.h
 )
