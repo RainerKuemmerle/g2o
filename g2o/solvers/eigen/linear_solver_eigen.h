@@ -33,8 +33,11 @@
 #include "Eigen/SparseCholesky"
 
 #include "g2o/core/batch_stats.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/linear_solver.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
+#include "g2o/core/matrix_structure.h"
+#include "g2o/solvers/eigen/eigen_amd.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/timeutil.h"
 
@@ -148,23 +151,13 @@ class LinearSolverEigen : public LinearSolverCCS<MatrixType> {
       cholesky_.analyzePattern(sparseMatrix_);
     } else {
       assert(A.rows() == A.cols() && "Matrix A is not square");
-      // block ordering with the Eigen Interface
-      Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> blockP;
-      {
-        SparseMatrix auxBlockMatrix(A.blockCols().size(), A.blockCols().size());
-        auxBlockMatrix.resizeNonZeros(A.nonZeroBlocks());
-        // fill the CCS structure of the Eigen SparseMatrix
-        A.fillBlockStructure(auxBlockMatrix.outerIndexPtr(),
-                             auxBlockMatrix.innerIndexPtr());
-        // determine ordering by AMD
-        using Ordering = Eigen::AMDOrdering<SparseMatrix::StorageIndex>;
-        Ordering ordering;
-        ordering(auxBlockMatrix, blockP);
-      }
+      MatrixStructure structure;
+      VectorXI blockOrdering;
+      this->computeBlockOrdering(A, structure, eigenAmd, blockOrdering);
 
       // Adapt the block permutation to the scalar matrix
       PermutationMatrix scalarP(A.rows());
-      this->blockToScalarPermutation(A, blockP.indices(), scalarP.indices());
+      this->blockToScalarPermutation(A, blockOrdering, scalarP.indices());
       // analyze with the scalar permutation
       cholesky_.analyzePatternWithPermutation(sparseMatrix_, scalarP);
     }
