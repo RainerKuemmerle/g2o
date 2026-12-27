@@ -1,0 +1,52 @@
+name: CodeQL
+
+on:
+  push:
+    branches:
+      - master
+      - pymem
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # The analysis of C++ takes about 30 minutes, skip it for pull requests
+        language: ${{ fromJSON(github.event_name == 'pull_request' && '["python"]' || '["c-cpp", "python"]') }}
+    steps:
+    - uses: actions/checkout@v7
+
+    # The dependencies are not required for building, but allow to resolve the
+    # headers included by our code.
+    - name: Install dependencies on Ubuntu
+      if: matrix.language == 'c-cpp'
+      run: |
+          sudo apt update
+          sudo apt install libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+
+    - name: Initialize CodeQL
+      uses: github/codeql-action/init@v4
+      with:
+        languages: ${{ matrix.language }}
+        build-mode: none
+
+    - name: Analyze
+      uses: github/codeql-action/analyze@v4
+      with:
+        category: "/language:${{ matrix.language }}"
