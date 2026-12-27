@@ -28,6 +28,8 @@
 #include "g2o/config.h"
 // clang-format on
 
+#include <stdexcept>
+
 #include "g2o/solvers/dense/linear_solver_dense.h"
 #include "g2o/solvers/eigen/linear_solver_block_cholesky.h"
 #include "g2o/solvers/eigen/linear_solver_eigen.h"
@@ -74,7 +76,8 @@ struct SolverMatrixType<Solver<MatrixType>> {
 
 /**
  * Copy the blocks of src into dest. Both have the same block structure, but the
- * type of the blocks may differ.
+ * type of the blocks may differ. All the blocks of the test matrix are 3x3, it
+ * is therefore also suitable for a solver which requires blocks of fixed size.
  */
 template <typename MatrixType>
 void copyBlocks(const g2o::SparseBlockMatrixX& src,
@@ -83,8 +86,15 @@ void copyBlocks(const g2o::SparseBlockMatrixX& src,
       src.rowBlockIndices().data(), src.colBlockIndices().data(),
       src.rowBlockIndices().size(), src.colBlockIndices().size());
   for (int c = 0; c < static_cast<int>(src.blockCols().size()); ++c)
-    for (const auto& [r, block] : src.blockCols()[c])
+    for (const auto& [r, block] : src.blockCols()[c]) {
+      // assigning to a block of a different fixed size is undefined
+      if ((MatrixType::RowsAtCompileTime != Eigen::Dynamic &&
+           MatrixType::RowsAtCompileTime != block->rows()) ||
+          (MatrixType::ColsAtCompileTime != Eigen::Dynamic &&
+           MatrixType::ColsAtCompileTime != block->cols()))
+        throw std::invalid_argument("Size of the block does not match");
       *dest.block(r, c, true) = *block;
+    }
 }
 }  // namespace
 
