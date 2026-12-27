@@ -76,6 +76,8 @@ Checks: >
 HeaderFilterRegex: "(g2o/).*\\.(h|hpp)$"
 
 CheckOptions:
+  # The headers of Eigen only include the ones which provide the declarations
+  - { key: misc-include-cleaner.IgnoreHeaders,                   value: ".*/Eigen/.*" }
   - { key: modernize-use-default-member-init.UseAssignment,       value: 1          }
   - { key: readability-identifier-naming.NamespaceCase,           value: lower_case }
   - { key: readability-identifier-naming.ClassCase,               value: CamelCase  }
