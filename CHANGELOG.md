@@ -29,6 +29,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
+- The sparse Cholesky solvers compare several orderings of the blocks if the decomposition is expensive, which reduces the fill-in.
 
 ### Fixed
 

@@ -28,10 +28,13 @@
 #define G2O_LINEAR_SOLVER_CHOLMOD
 
 #include <cassert>
+#include <cstddef>
 
 #include "g2o/core/batch_stats.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/linear_solver.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
+#include "g2o/core/matrix_structure.h"
 #include "g2o/solvers/cholmod/cholmod_wrapper.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/sparse_helper.h"
@@ -94,25 +97,23 @@ class LinearSolverCholmod : public LinearSolverCCS<MatrixType> {
     if (!this->blockOrdering()) {
       cholmod_.analyze();
     } else {
-      A.fillBlockStructure(matrixStructure_);
-
-      // get the ordering for the block matrix
-      if (blockPermutation_.size() == 0)
-        blockPermutation_.resize(matrixStructure_.n);
-      if (blockPermutation_.size() <
-          matrixStructure_.n)  // double space if resizing
-        blockPermutation_.resize(2L * matrixStructure_.n);
-
-      // prepare AMD call via CHOLMOD
-      size_t structureDim = matrixStructure_.n;
-      size_t structureNz = matrixStructure_.nzMax();
-      size_t structureAllocated = structureDim;
-      double* structureX = nullptr;
-      cholmod::Cholmod::SparseView amdView(
-          structureDim, structureDim, structureNz, matrixStructure_.Ap,
-          matrixStructure_.Aii, structureX, structureAllocated);
-      bool amdStatus = cholmod_.amd(amdView, blockPermutation_.data());
-      if (!amdStatus) return;
+      // get the ordering for the block matrix by the AMD of CHOLMOD
+      const auto amd = [this](const MatrixStructure& pattern,
+                              VectorXI& ordering) {
+        // the view requires references
+        size_t n = pattern.n;
+        size_t nonZeros = pattern.Ap[pattern.n];
+        int* columnPtr = pattern.Ap;
+        int* rowIndex = pattern.Aii;
+        double* values = nullptr;
+        cholmod::Cholmod::SparseView block(n, n, nonZeros, columnPtr, rowIndex,
+                                           values, n);
+        ordering.resize(pattern.n);
+        return cholmod_.amd(block, ordering.data());
+      };
+      if (!this->computeBlockOrdering(A, matrixStructure_, amd,
+                                      blockPermutation_))
+        return;
 
       // blow up the permutation to the scalar matrix
       this->blockToScalarPermutation(A, blockPermutation_, scalarPermutation_);
