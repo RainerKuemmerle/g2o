@@ -106,6 +106,27 @@ jobs:
     - name: Test
       run: ctest --test-dir ${{github.workspace}}/build --output-on-failure -j $(nproc)
 
+  clang-tidy:
+    name: clang-tidy on changed lines
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+    # The checkout is a merge commit, its first parent is the target branch
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 2
+
+    - name: Install dependencies on Ubuntu
+      run: |
+          sudo apt update
+          sudo apt install clang-tidy libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+
+    - name: Configure CMake
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_UNITTESTS=ON -DG2O_USE_OPENGL=OFF -DCMAKE_BUILD_TYPE=Debug
+
+    - name: Run clang-tidy
+      run: JOBS=$(nproc) script/clang-tidy-diff.sh HEAD^1 ${{github.workspace}}/build
+
   consumer:
     name: Installed CMake package
     runs-on: ubuntu-latest
