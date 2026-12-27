@@ -23,6 +23,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - CMake option `G2O_SANITIZE` to build with sanitizers, e.g., `-DG2O_SANITIZE=address,undefined`.
 - Vertices and edges can store values in addition to the estimate or the measurement, see `additionalValues()`.
 - Levenberg-Marquardt can damp each variable by its own diagonal entry as Ceres does, see `setDamping()` or the property `damping`. The default is unchanged.
+- `LinearSolverBlockCholesky`, a sparse Cholesky solver working on blocks of fixed size, and the algorithms `gn_fix3_2_block_eigen`, `gn_fix6_3_block_eigen`, `gn_fix7_3_block_eigen` and their `lm_` variants using it.
 
 ### Changed
 
