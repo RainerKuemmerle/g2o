@@ -22,6 +22,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - JSON and binary files contain the version of the format. Files without a version can still be loaded.
 - CMake option `G2O_SANITIZE` to build with sanitizers, e.g., `-DG2O_SANITIZE=address,undefined`.
 - Vertices and edges can store values in addition to the estimate or the measurement, see `additionalValues()`.
+- Levenberg-Marquardt can damp each variable by its own diagonal entry as Ceres does, see `setDamping()` or the property `damping`. The default is unchanged.
 
 ### Changed
 
