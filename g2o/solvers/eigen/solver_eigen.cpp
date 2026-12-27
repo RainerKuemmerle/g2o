@@ -34,6 +34,7 @@
 #include "g2o/core/optimization_algorithm_allocator.h"
 #include "g2o/core/optimization_algorithm_factory.h"
 #include "g2o/core/optimization_algorithm_property.h"
+#include "g2o/solvers/eigen/linear_solver_block_cholesky.h"  // IWYU pragma: keep
 #include "g2o/solvers/eigen/linear_solver_eigen.h"  // IWYU pragma: keep
 #include "g2o/stuff/logger.h"
 
@@ -52,6 +53,14 @@ std::unique_ptr<BlockSolverBase> AllocateSolver() {
   return std::make_unique<BlockSolverPL<P, L>>(std::move(linearSolver));
 }
 
+template <int P, int L>
+std::unique_ptr<BlockSolverBase> AllocateBlockCholeskySolver() {
+  G2O_DEBUG("Using BlockCholesky poseDim {} landMarkDim {}", P, L);
+  auto linearSolver = std::make_unique<LinearSolverBlockCholesky<
+      typename BlockSolverPL<P, L>::PoseMatrixType>>();
+  return std::make_unique<BlockSolverPL<P, L>>(std::move(linearSolver));
+}
+
 /**
  * helper function for allocating
  */
@@ -65,6 +74,9 @@ std::unique_ptr<OptimizationAlgorithm> createSolver(
       {"fix3_2_scalar", &AllocateSolver<3, 2, false>},
       {"fix6_3_scalar", &AllocateSolver<6, 3, false>},
       {"fix7_3_scalar", &AllocateSolver<7, 3, false>},
+      {"fix3_2_block_eigen", &AllocateBlockCholeskySolver<3, 2>},
+      {"fix6_3_block_eigen", &AllocateBlockCholeskySolver<6, 3>},
+      {"fix7_3_block_eigen", &AllocateBlockCholeskySolver<7, 3>},
   };
 
   return OptimizationAlgorithmAllocator::allocate(fullSolverName,
@@ -112,6 +124,28 @@ G2O_REGISTER_OPTIMIZATION_ALGORITHM(
         "Eigen", true, 7, 3)));
 
 G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    gn_fix3_2_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "gn_fix3_2_block_eigen",
+        "Gauss-Newton: Cholesky solver on fixed-size blocks using Eigen (fixed "
+        "blocksize)",
+        "Eigen", true, 3, 2)));
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    gn_fix6_3_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "gn_fix6_3_block_eigen",
+        "Gauss-Newton: Cholesky solver on fixed-size blocks using Eigen (fixed "
+        "blocksize)",
+        "Eigen", true, 6, 3)));
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    gn_fix7_3_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "gn_fix7_3_block_eigen",
+        "Gauss-Newton: Cholesky solver on fixed-size blocks using Eigen (fixed "
+        "blocksize)",
+        "Eigen", true, 7, 3)));
+
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
     lm_var, std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
                 "lm_var",
                 "Levenberg: Cholesky solver using Eigen's Sparse Cholesky "
@@ -136,6 +170,28 @@ G2O_REGISTER_OPTIMIZATION_ALGORITHM(
     std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
         "lm_fix7_3",
         "Levenberg: Cholesky solver using  Eigen's Sparse Cholesky (fixed "
+        "blocksize)",
+        "Eigen", true, 7, 3)));
+
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    lm_fix3_2_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "lm_fix3_2_block_eigen",
+        "Levenberg: Cholesky solver on fixed-size blocks using Eigen (fixed "
+        "blocksize)",
+        "Eigen", true, 3, 2)));
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    lm_fix6_3_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "lm_fix6_3_block_eigen",
+        "Levenberg: Cholesky solver on fixed-size blocks using Eigen (fixed "
+        "blocksize)",
+        "Eigen", true, 6, 3)));
+G2O_REGISTER_OPTIMIZATION_ALGORITHM(
+    lm_fix7_3_block_eigen,
+    std::make_shared<EigenSolverCreator>(OptimizationAlgorithmProperty(
+        "lm_fix7_3_block_eigen",
+        "Levenberg: Cholesky solver on fixed-size blocks using Eigen (fixed "
         "blocksize)",
         "Eigen", true, 7, 3)));
 
