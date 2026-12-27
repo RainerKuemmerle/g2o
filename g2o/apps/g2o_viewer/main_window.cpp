@@ -176,6 +176,7 @@ void MainWindow::on_btnReload_clicked() {
     std::cerr << "reloading " << filename_ << '\n';
     viewer->graph->clear();
     viewer->graph->load(filename_.c_str());
+    lastSolver_ = -1;  // the graph has to be prepared again
     viewer->setUpdateDisplay(true);
     viewer->update();
   }
@@ -296,6 +297,7 @@ bool MainWindow::load(const QString& filename, g2o::io::Format format) {
 }
 
 bool MainWindow::allocateSolver(bool& allocatedNewSolver) {
+  allocatedNewSolver = false;
   if (coOptimizer->count() == 0) {
     std::cerr << "No solvers available\n";
     return false;
