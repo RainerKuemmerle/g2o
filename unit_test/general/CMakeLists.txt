@@ -1,6 +1,7 @@
 add_executable(unittest_general
   auto_diff.cpp
   batch_statistics.cpp
+  block_ordering_tests.cpp
   graph_io.cpp
   graph_io_dynamic.cpp
   graph_operations.cpp
