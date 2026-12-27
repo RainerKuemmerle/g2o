@@ -1,5 +1,9 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
+ci:
+  # requires a build directory configured by CMake, see .github/workflows/ci.yml
+  skip: [clang-tidy]
+
 repos:
 -   repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -20,6 +24,20 @@ repos:
     hooks:
     -   id: clang-format
         types_or: [c++, c, cuda]
+# Executed by the CI for pull requests. Checks the lines which were changed
+# compared to the first parent of the merge commit.
+-   repo: local
+    hooks:
+    -   id: clang-tidy
+        name: clang-tidy on changed lines
+        language: python
+        additional_dependencies: [clang-tidy==23.1.8]
+        entry: script/clang-tidy-diff.sh
+        args: [HEAD^1, build]
+        stages: [manual]
+        pass_filenames: false
+        always_run: true
+        verbose: true
 
 # python
 -   repo: https://github.com/astral-sh/ruff-pre-commit
