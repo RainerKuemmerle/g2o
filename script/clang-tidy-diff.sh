@@ -31,10 +31,10 @@ if ! command -v clang-tidy-diff.py > /dev/null; then
   exit 2
 fi
 
-# The viewer and the Python wrapper require additional dependencies, the parser
-# is generated.
+# The viewer, its tests, and the Python wrapper require additional dependencies,
+# the parser is generated.
 changes=$(git diff -U0 --no-color "${base}" -- '*.cpp' '*.h' '*.hpp' \
-  ':!g2o/EXTERNAL' ':!g2o/apps/g2o_viewer' ':!python' \
+  ':!g2o/EXTERNAL' ':!g2o/apps/g2o_viewer' ':!unit_test/viewer' ':!python' \
   ':!g2o/examples/interactive_slam/slam_parser/parser')
 if [ -z "${changes}" ]; then
   echo "No changes to check"
