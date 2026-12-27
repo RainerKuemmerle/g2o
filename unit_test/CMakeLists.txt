@@ -43,3 +43,7 @@ add_subdirectory(icp)
 if (TARGET simulator_lib)
   add_subdirectory(simulator)
 endif()
+
+if (TARGET viewer_library)
+  add_subdirectory(viewer)
+endif()

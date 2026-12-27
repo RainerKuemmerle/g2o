@@ -4,6 +4,7 @@ set(CMAKE_AUTOUIC ON)
 
 add_library(viewer_library ${G2O_LIB_TYPE}
   g2o_viewer_api.h
+  camera.h
   g2o_qglviewer.cpp g2o_qglviewer.h
   qglviewer_shim.cpp qglviewer_shim.h
   main_window.cpp main_window.h

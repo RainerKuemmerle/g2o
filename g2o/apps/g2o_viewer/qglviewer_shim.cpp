@@ -21,13 +21,13 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QQuaternion>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <limits>
 
+#include "g2o/apps/g2o_viewer/camera.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/misc.h"
 #include "g2o/stuff/opengl_interface.h"
@@ -56,10 +56,6 @@ QGLViewerShim::QGLViewerShim(QWidget* parent) : QOpenGLWidget(parent) {
   fmt.setProfile(QSurfaceFormat::CompatibilityProfile);
   fmt.setVersion(2, 1);
   setFormat(fmt);
-  // default camera: positioned at (0,0,10) looking at origin with Y up
-  camera_.setTarget(Vec(0, 0, 0));
-  camera_.setPosition(Vec(0, 0, 10));
-  camera_.setUpVector(Vec(0, 1, 0));
 }
 
 QGLViewerShim::~QGLViewerShim() = default;
@@ -94,11 +90,13 @@ void QGLViewerShim::paintGL() {
   {
     const Vec pos = camera_.position();
     const Vec tgt = camera_.target();
+    const Vec up = camera_.up();
     g2o::opengl::glu_look_at(
         static_cast<double>(pos.x()), static_cast<double>(pos.y()),
         static_cast<double>(pos.z()), static_cast<double>(tgt.x()),
-        static_cast<double>(tgt.y()), static_cast<double>(tgt.z()), 0.0, 1.0,
-        0.0);
+        static_cast<double>(tgt.y()), static_cast<double>(tgt.z()),
+        static_cast<double>(up.x()), static_cast<double>(up.y()),
+        static_cast<double>(up.z()));
   }
 
   // draw scene
@@ -301,46 +299,10 @@ void QGLViewerShim::mouseMoveEvent(QMouseEvent* event) {
   QPoint delta = pos - lastMousePos_;
 
   if (leftPressed_) {
-    const Vec pos = camera_.position();
-    const Vec tgt = camera_.target();
-    const Vec v = pos - tgt;
-
-    QVector3D vq(v.x(), v.y(), v.z());
-    QVector3D upq(camera_.upVector().x(), camera_.upVector().y(),
-                  camera_.upVector().z());
-
-    QVector3D viewDirN = vq;
-    if (!qFuzzyIsNull(viewDirN.length()))
-      viewDirN.normalize();
-    else
-      viewDirN = QVector3D(0, 0, -1);
-
-    QVector3D right = QVector3D::crossProduct(viewDirN, upq);
-    if (!qFuzzyIsNull(right.length()))
-      right.normalize();
-    else
-      right = QVector3D(1, 0, 0);
-
-    QVector3D worldUp(0, 1, 0);
-
     // sensitivity: 0.5 degrees per pixel
     constexpr float kDegPerPixel = 0.5F;
-    const float yawDeg = -delta.x() * kDegPerPixel;
-    const float pitchDeg = delta.y() * kDegPerPixel;
-
-    QQuaternion qPitch = QQuaternion::fromAxisAndAngle(right, pitchDeg);
-    QQuaternion qYaw = QQuaternion::fromAxisAndAngle(worldUp, yawDeg);
-    QQuaternion q = qYaw * qPitch;
-
-    QVector3D rotatedVq = q.rotatedVector(vq);
-    QVector3D rotatedUpq = q.rotatedVector(upq);
-
-    Vec rotatedV(rotatedVq.x(), rotatedVq.y(), rotatedVq.z());
-    Vec rotatedUp(rotatedUpq.x(), rotatedUpq.y(), rotatedUpq.z());
-
-    camera_.setPosition(Vec(rotatedV.x() + tgt.x(), rotatedV.y() + tgt.y(),
-                            rotatedV.z() + tgt.z()));
-    camera_.setUpVector(rotatedUp);
+    camera_.rotateAroundTarget(-delta.x() * kDegPerPixel,
+                               -delta.y() * kDegPerPixel);
   } else if (middlePressed_ || (leftPressed_ && rightPressed_)) {
     // translate target in view plane (approximate behavior from original)
     const float dist = camera_.distance();
@@ -349,22 +311,7 @@ void QGLViewerShim::mouseMoveEvent(QMouseEvent* event) {
     const float unitsPerPixel = unitsPerPixelForDistance(dist, viewportH_);
     float tx = -delta.x() * unitsPerPixel;
     float ty = delta.y() * unitsPerPixel;
-    // translate in camera view plane: compute right and up vectors
-    Vec viewDir = camera_.target() - camera_.position();
-    float vlen =
-        std::sqrt((viewDir.x() * viewDir.x()) + (viewDir.y() * viewDir.y()) +
-                  (viewDir.z() * viewDir.z()));
-    Vec viewDirN = vlen > 1e-6F ? viewDir / vlen : Vec(0, 0, -1);
-    Vec up = camera_.upVector();
-    Vec right = QVector3D::crossProduct(viewDirN, up);
-    float rlen = std::sqrt((right.x() * right.x()) + (right.y() * right.y()) +
-                           (right.z() * right.z()));
-    if (rlen > 1e-6F)
-      right /= rlen;
-    else
-      right = Vec(1, 0, 0);
-    Vec upCam = QVector3D::crossProduct(right, viewDirN);
-    Vec shift = right * tx + upCam * ty;
+    const Vec shift = camera_.right() * tx + camera_.up() * ty;
     camera_.setTarget(camera_.target() + shift);
     camera_.setPosition(camera_.position() + shift);
   } else if (rightPressed_) {

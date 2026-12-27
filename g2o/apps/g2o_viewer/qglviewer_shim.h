@@ -27,55 +27,15 @@
 #include <QPoint>
 #include <QString>
 #include <QSurfaceFormat>
-#include <QVector3D>
 #include <Qt>
+
+#include "g2o/apps/g2o_viewer/camera.h"
 
 class QMouseEvent;
 class QWheelEvent;
 class QKeyEvent;
 
 namespace g2o::viewer {
-
-using Vec = QVector3D;
-
-class Camera {
- public:
-  Camera() = default;
-  virtual ~Camera() = default;
-  virtual void setPosition(const Vec& p) { pos_ = p; }
-  [[nodiscard]] virtual Vec position() const { return pos_; }
-  virtual void setZNear(float v) { zNear_ = v; }
-  virtual void setZFar(float v) { zFar_ = v; }
-  [[nodiscard]] virtual float zNear() const { return zNear_; }
-  [[nodiscard]] virtual float zFar() const { return zFar_; }
-  virtual void setUpVector(const Vec& v) { up_ = v; }
-  [[nodiscard]] virtual Vec upVector() const { return up_; }
-  virtual void setTarget(const Vec& t) { target_ = t; }
-  [[nodiscard]] virtual Vec target() const { return target_; }
-  [[nodiscard]] virtual float distance() const {
-    float dist = (pos_ - target_).length();
-    if (dist < 1e-6F) dist = 1.0F;
-    return dist;
-  }
-  virtual void setDistance(float newDist) {
-    const Vec tgt = target_;
-    Vec v = pos_ - tgt;
-    float dist = distance();
-    if (dist > 1e-6F)
-      v *= (newDist / dist);
-    else
-      v = Vec(0, 0, -newDist);
-    pos_ = tgt + v;
-  }
-  virtual void lookAt(const Vec& /*v*/) {}
-
- private:
-  Vec pos_;
-  Vec up_;
-  Vec target_ = Vec(0, 0, 0);
-  float zNear_ = 0.1F;
-  float zFar_ = 1000.0F;
-};
 
 class QGLViewerShim : public QOpenGLWidget, protected QOpenGLFunctions {
   Q_OBJECT
