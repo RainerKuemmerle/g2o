@@ -30,8 +30,10 @@
 #include <cassert>
 
 #include "g2o/core/batch_stats.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/linear_solver.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
+#include "g2o/core/matrix_structure.h"
 #include "g2o/solvers/csparse/csparse_wrapper.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/timeutil.h"
@@ -102,20 +104,22 @@ class LinearSolverCSparse : public LinearSolverCCS<MatrixType> {
     if (!this->blockOrdering()) {
       csparse_.analyze();
     } else {
-      A.fillBlockStructure(matrixStructure_);
-
-      // prepare block structure for the CSparse call
-      double* structureX = nullptr;
-      int structureNz = matrixStructure_.nzMax();
-      int structureAllocated = matrixStructure_.n;
-      csparse::CSparse::SparseView auxBlock(
-          matrixStructure_.n, matrixStructure_.n, structureNz,
-          matrixStructure_.Ap, matrixStructure_.Aii, structureX,
-          structureAllocated);
-
       // AMD ordering on the block structure
+      const auto amd = [](const MatrixStructure& pattern, VectorXI& ordering) {
+        // the view requires references
+        int n = pattern.n;
+        int nonZeros = pattern.Ap[n];
+        int* columnPtr = pattern.Ap;
+        int* rowIndex = pattern.Aii;
+        double* values = nullptr;
+        const csparse::CSparse::SparseView block(n, n, nonZeros, columnPtr,
+                                                 rowIndex, values, n);
+        return csparse::CSparse::amd(block, ordering);
+      };
       VectorXI blockPermutation;
-      g2o::csparse::CSparse::amd(auxBlock, blockPermutation);
+      if (!this->computeBlockOrdering(A, matrixStructure_, amd,
+                                      blockPermutation))
+        return;
 
       // blow up the permutation to the scalar matrix
       VectorXI scalarPermutation;
