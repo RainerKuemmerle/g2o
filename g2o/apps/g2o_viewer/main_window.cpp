@@ -179,6 +179,7 @@ void MainWindow::on_btnReload_clicked() {
     lastSolver_ = -1;  // the graph has to be prepared again
     viewer->setUpdateDisplay(true);
     viewer->update();
+    fixGraph();
   }
 }
 
