@@ -101,6 +101,16 @@ class G2O_CORE_API Solver {
    */
   virtual void restoreDiagonal() = 0;
 
+  /**
+   * add a vector having vectorSize() elements, ordered as x() and b(), to the
+   * main diagonal of A. The backup is the same as the one of setLambda().
+   * Returns false if the solver does not support it.
+   */
+  virtual bool addToDiagonal(const double* /*values*/,
+                             bool /*backup*/ = false) {
+    return false;
+  }
+
   //! return x, the solution vector
   double* x() { return x_.get(); }
   [[nodiscard]] const double* x() const { return x_.get(); }

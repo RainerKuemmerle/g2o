@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <iostream>
 #include <limits>
+#include <string>
 #include <utility>
 
 #include "Eigen/Core"
@@ -49,6 +50,32 @@
 
 namespace g2o {
 
+namespace {
+// the values of Ceres
+constexpr double kDiagonalLambdaInit = 1e-4;
+constexpr double kMinDiagonal = 1e-6;
+constexpr double kMaxDiagonal = 1e32;
+}  // namespace
+
+std::ostream& operator<<(std::ostream& os, Damping damping) {
+  return os << (damping == Damping::kDiagonal ? "diagonal" : "identity");
+}
+
+std::istream& operator>>(std::istream& is, Damping& damping) {
+  std::string name;
+  is >> name;
+  if (name == "identity")
+    damping = Damping::kIdentity;
+  else if (name == "diagonal")
+    damping = Damping::kDiagonal;
+  else {
+    // PropertyMap ignores the state of the stream, hence tell the user
+    G2O_WARN("Unknown damping '{}', expected identity or diagonal", name);
+    is.setstate(std::ios::failbit);
+  }
+  return is;
+}
+
 OptimizationAlgorithmLevenberg::OptimizationAlgorithmLevenberg(
     std::unique_ptr<Solver> solver)
     : OptimizationAlgorithmWithHessian(*solver),
@@ -56,6 +83,8 @@ OptimizationAlgorithmLevenberg::OptimizationAlgorithmLevenberg(
           "maxTrialsAfterFailure", 10)),
       userLambdaInit_(
           properties_.makeProperty<Property<double> >("initialLambda", 0.)),
+      damping_(properties_.makeProperty<Property<Damping> >(
+          "damping", Damping::kIdentity)),
       m_solver_{std::move(solver)} {}
 
 OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
@@ -88,6 +117,23 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
     globalStats->timeQuadraticForm = get_monotonic_time() - t;
   }
 
+  const bool diagonalDamping = damping_->value() == Damping::kDiagonal;
+  if (diagonalDamping) {
+    if (iteration == 0) {
+      // adding zero only asks whether the solver is able to do it
+      dampingAdd_.assign(solver_.vectorSize(), 0.);
+      if (!solver_.addToDiagonal(dampingAdd_.data())) {
+        G2O_ERROR("The solver does not support diagonal damping");
+        return OptimizationAlgorithm::kFail;
+      }
+    }
+    // the system may have grown, e.g., in online mode
+    updateDampingDiagonal(iteration == 0 ||
+                          dampingScale_.size() != solver_.vectorSize());
+  } else {
+    dampingScale_.clear();
+  }
+
   // core part of the Levenbarg algorithm
   if (iteration == 0) {
     currentLambda_ = computeLambdaInit();
@@ -104,7 +150,13 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
       t = get_monotonic_time();
     }
     // update the diagonal of the system matrix
-    solver_.setLambda(currentLambda_, true);
+    if (diagonalDamping) {
+      for (size_t j = 0; j < dampingDiagonal_.size(); ++j)
+        dampingAdd_[j] = currentLambda_ * dampingDiagonal_[j];
+      solver_.addToDiagonal(dampingAdd_.data(), true);
+    } else {
+      solver_.setLambda(currentLambda_, true);
+    }
     const bool ok2 = solver_.solve();
     if (globalStats) {
       globalStats->timeLinearSolution += get_monotonic_time() - t;
@@ -154,6 +206,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
 
 double OptimizationAlgorithmLevenberg::computeLambdaInit() const {
   if (userLambdaInit_->value() > 0) return userLambdaInit_->value();
+  if (damping_->value() == Damping::kDiagonal) return kDiagonalLambdaInit;
   double maxDiagonal = 0;
   for (auto* v : optimizer_->indexMapping()) {
     assert(v);
@@ -164,8 +217,41 @@ double OptimizationAlgorithmLevenberg::computeLambdaInit() const {
   return tau_ * maxDiagonal;
 }
 
+void OptimizationAlgorithmLevenberg::updateDampingDiagonal(bool reset) {
+  const size_t size = solver_.vectorSize();
+  dampingScale_.resize(size);
+  dampingDiagonal_.resize(size);
+  dampingAdd_.resize(size);
+  // x and b are ordered as the index mapping, poses before landmarks
+  size_t j = 0;
+  for (auto* v : optimizer_->indexMapping()) {
+    assert(v);
+    MatrixN<Eigen::Dynamic>::MapType hessian = v->hessianMap();
+    for (int i = 0; i < hessian.rows(); ++i, ++j) {
+      assert(j < size);
+      const double h = hessian(i, i);
+      if (reset) {
+        // Ceres scales the columns of J by 1 / (1 + norm), we express its
+        // clamping of the scaled diagonal in unscaled variables
+        const double norm = 1. + std::sqrt(std::max(h, 0.));
+        dampingScale_[j] = norm * norm;
+      }
+      dampingDiagonal_[j] = std::clamp(h, kMinDiagonal * dampingScale_[j],
+                                       kMaxDiagonal * dampingScale_[j]);
+    }
+  }
+}
+
 double OptimizationAlgorithmLevenberg::computeScale() const {
   double scale = 0;
+  if (damping_->value() == Damping::kDiagonal) {
+    for (size_t j = 0; j < solver_.vectorSize(); j++) {
+      scale += solver_.x()[j] *
+               (currentLambda_ * dampingDiagonal_[j] * solver_.x()[j] +
+                solver_.b()[j]);
+    }
+    return scale;
+  }
   for (size_t j = 0; j < solver_.vectorSize(); j++) {
     scale +=
         solver_.x()[j] * (currentLambda_ * solver_.x()[j] + solver_.b()[j]);
@@ -179,6 +265,10 @@ void OptimizationAlgorithmLevenberg::setMaxTrialsAfterFailure(int max_trials) {
 
 void OptimizationAlgorithmLevenberg::setUserLambdaInit(double lambda) {
   userLambdaInit_->setValue(lambda);
+}
+
+void OptimizationAlgorithmLevenberg::setDamping(Damping damping) {
+  damping_->setValue(damping);
 }
 
 void OptimizationAlgorithmLevenberg::printVerbose(std::ostream& os) const {

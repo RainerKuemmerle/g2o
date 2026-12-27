@@ -29,6 +29,7 @@
 
 #include <iosfwd>
 #include <memory>
+#include <vector>
 
 #include "g2o/core/g2o_core_api.h"
 #include "g2o/core/optimization_algorithm_with_hessian.h"
@@ -38,8 +39,34 @@
 
 namespace g2o {
 
+//! how Levenberg-Marquardt damps the diagonal of the system
+enum class Damping {
+  kIdentity,  ///< (H + lambda I) dx = b
+  kDiagonal   ///< (H + lambda diag(D)) dx = b, D per variable (Marquardt)
+};
+
+//! writes "identity" or "diagonal"
+G2O_CORE_API std::ostream& operator<<(std::ostream& os, Damping damping);
+//! reads "identity" or "diagonal", otherwise sets failbit and keeps the value
+G2O_CORE_API std::istream& operator>>(std::istream& is, Damping& damping);
+
 /**
  * \brief Implementation of the Levenberg Algorithm
+ *
+ * Two kinds of damping are available, see setDamping(). Both can also be chosen
+ * with the property "damping" being "identity" or "diagonal".
+ *
+ * Damping::kIdentity (default) adds the same lambda to every variable. It
+ * starts with lambda = 1e-5 times the largest entry on the diagonal of H. A
+ * large value acts as a safety net for poor initial estimates.
+ *
+ * Damping::kDiagonal follows Ceres: every variable is damped in proportion to
+ * its own entry H_ii, D_i = clamp(H_ii, 1e-6 s_i, 1e32 s_i) with
+ * s_i = (1 + sqrt(H_ii at the first iteration))^2, starting with lambda = 1e-4.
+ * Consider it if the diagonal of H spans many orders of magnitude, e.g., few
+ * edges with a huge information or mixed units, which makes kIdentity take tiny
+ * steps. It damps poorly observed variables only little, hence it can be less
+ * robust in the presence of outliers or poor initial estimates.
  */
 class G2O_CORE_API OptimizationAlgorithmLevenberg
     : public OptimizationAlgorithmWithHessian {
@@ -73,6 +100,10 @@ class G2O_CORE_API OptimizationAlgorithmLevenberg
   //! SparseOptimizer tries to compute a suitable value
   void setUserLambdaInit(double lambda);
 
+  //! choose how the system is damped
+  void setDamping(Damping damping);
+  [[nodiscard]] Damping damping() const { return damping_->value(); }
+
   //! return the number of levenberg iterations performed in the last round
   [[nodiscard]] int levenbergIteration() const { return levenbergIterations_; }
 
@@ -80,6 +111,7 @@ class G2O_CORE_API OptimizationAlgorithmLevenberg
   // Levenberg parameters
   std::shared_ptr<Property<int>> maxTrialsAfterFailure_;
   std::shared_ptr<Property<double>> userLambdaInit_;
+  std::shared_ptr<Property<Damping>> damping_;
   double currentLambda_ = cst(-1.);
   double tau_ = cst(1e-5);
   double goodStepLowerScale_ = cst(1. / 3.);  ///< lower bound for lambda
@@ -97,8 +129,18 @@ class G2O_CORE_API OptimizationAlgorithmLevenberg
   [[nodiscard]] double computeLambdaInit() const;
   [[nodiscard]] double computeScale() const;
 
+  /**
+   * compute D of Damping::kDiagonal from the Hessians of the vertices
+   * @param reset take the current Hessian as the one of the first iteration
+   */
+  void updateDampingDiagonal(bool reset);
+
+  std::vector<double> dampingScale_;     ///< s of Damping::kDiagonal
+  std::vector<double> dampingDiagonal_;  ///< D of Damping::kDiagonal
+
  private:
   std::unique_ptr<Solver> m_solver_;
+  std::vector<double> dampingAdd_;  ///< lambda * D
 };
 
 }  // namespace g2o

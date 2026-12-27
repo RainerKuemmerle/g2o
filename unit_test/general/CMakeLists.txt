@@ -10,6 +10,7 @@ add_executable(unittest_general
   robust_kernel_tests.cpp
   sparse_block_matrix.cpp
   type_traits_tests.cpp
+  levenberg_tests.cpp
   optimization_basics.cpp
   partially_initialize.cpp
   cache_tests.cpp

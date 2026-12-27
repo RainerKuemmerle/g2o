@@ -155,6 +155,7 @@ class BlockSolver : public BlockSolverBase {
       const std::vector<std::pair<int, int>>& blockIndices) override;
   bool setLambda(double lambda, bool backup = false) override;
   void restoreDiagonal() override;
+  bool addToDiagonal(const double* values, bool backup = false) override;
   bool supportsSchur() override { return true; }
   bool schur() override { return doSchur_; }
   void setSchur(bool s) override { doSchur_ = s; }
@@ -757,6 +758,34 @@ bool BlockSolver<Traits>::setLambda(double lambda, bool backup) {
     LandmarkMatrixType* b = Hll_->block(i, i);
     if (backup) diagonalBackupLandmark_[i] = b->diagonal();
     b->diagonal().array() += lambda;
+  }
+  return true;
+}
+
+template <typename Traits>
+bool BlockSolver<Traits>::addToDiagonal(const double* values, bool backup) {
+  if (backup) {
+    diagonalBackupPose_.resize(numPoses_);
+    diagonalBackupLandmark_.resize(numLandmarks_);
+  }
+#ifdef G2O_OPENMP
+#pragma omp parallel for default(shared) if (numPoses_ > 100)
+#endif
+  for (int i = 0; i < numPoses_; ++i) {
+    PoseMatrixType* b = Hpp_->block(i, i);
+    if (backup) diagonalBackupPose_[i] = b->diagonal();
+    b->diagonal() +=
+        Eigen::Map<const VectorX>(values + Hpp_->rowBaseOfBlock(i), b->rows());
+  }
+#ifdef G2O_OPENMP
+#pragma omp parallel for default(shared) if (numLandmarks_ > 100)
+#endif
+  for (int i = 0; i < numLandmarks_; ++i) {
+    LandmarkMatrixType* b = Hll_->block(i, i);
+    if (backup) diagonalBackupLandmark_[i] = b->diagonal();
+    // the landmarks are stored after the poses
+    b->diagonal() += Eigen::Map<const VectorX>(
+        values + sizePoses_ + Hll_->rowBaseOfBlock(i), b->rows());
   }
   return true;
 }
