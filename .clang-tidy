@@ -43,9 +43,27 @@
 #  -bugprone-easily-swappable-parameters: Would require to change API
 #     TODO Take a closer look at the API
 #
+#  -bugprone-crtp-constructor-accessibility: Would require a friend declaration
+#      in each class deriving from BaseVertex.
+#
+#  -bugprone-throwing-static-initialization: Hits each registration of a type or
+#      a solver.
+#
+#  -misc-multiple-inheritance: Part of the design of the graph.
+#
+#  -readability-trailing-comma: The formatting is up to clang-format.
+#
+#  -misc-const-correctness: Requests const for almost every local variable.
+#
+#  -portability-template-virtual-member-function: Virtual methods in templates
+#      are part of the design of the vertices, edges, and solvers.
+#
+#  -readability-math-missing-parentheses: (a * b) + c is not easier to read.
+#
 Checks: >
   -*,
   bugprone-*,
+  clang-analyzer-*,
   google-*,
   misc-*,
   modernize-*,
@@ -55,26 +73,52 @@ Checks: >
   -google-default-arguments,
   -google-readability-braces-around-statements,
   -google-readability-namespace-comments,
-  -google-runtime-references,
+  -misc-const-correctness,
+  -misc-multiple-inheritance,
   -misc-non-private-member-variables-in-classes,
   -modernize-return-braced-init-list,
   -modernize-use-trailing-return-type,
   -modernize-avoid-c-arrays,
   -performance-move-const-arg,
   -readability-braces-around-statements,
+  -portability-template-virtual-member-function,
   -readability-magic-numbers,
+  -readability-math-missing-parentheses,
+  -readability-trailing-comma,
   -readability-named-parameter,
   -readability-redundant-declaration,
   -readability-function-cognitive-complexity,
   -readability-identifier-length,
+  -bugprone-crtp-constructor-accessibility,
   -bugprone-easily-swappable-parameters,
+  -bugprone-throwing-static-initialization,
   -bugprone-narrowing-conversions
-
-# Turn all the warnings from the checks above into errors.
-#WarningsAsErrors: "*"
 
 HeaderFilterRegex: "(g2o/).*\\.(h|hpp)$"
 
+# Checks which indicate a bug result in a failure of the CI. Excluded are the
+# ones reporting false positives or a matter of style for our code.
+WarningsAsErrors: "
+  bugprone-*,
+  clang-analyzer-*,
+  -bugprone-branch-clone,
+  -bugprone-command-processor,
+  -bugprone-derived-method-shadowing-base-method,
+  -bugprone-exception-escape,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-macro-parentheses,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-nondeterministic-pointer-iteration-order,
+  -bugprone-parent-virtual-call,
+  -bugprone-random-generator-seed,
+  -bugprone-return-const-ref-from-parameter,
+  -bugprone-signed-bitwise,
+  -bugprone-unchecked-optional-access,
+  -bugprone-unchecked-string-to-number-conversion,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -clang-analyzer-optin.*,
+  -clang-analyzer-security.ArrayBound,
+  "
 CheckOptions:
   # The headers of Eigen only include the ones which provide the declarations
   - { key: misc-include-cleaner.IgnoreHeaders,                   value: ".*/Eigen/.*" }
@@ -95,8 +139,6 @@ CheckOptions:
   - { key: readability-identifier-naming.ConstexprVariablePrefix, value: k          }
   - { key: readability-identifier-naming.GlobalConstantCase,      value: CamelCase  }
   - { key: readability-identifier-naming.GlobalConstantPrefix,    value: k          }
-  - { key: readability-identifier-naming.MemberConstantCase,      value: CamelCase  }
-  - { key: readability-identifier-naming.MemberConstantPrefix,    value: k          }
   - { key: readability-identifier-naming.StaticConstantCase,      value: CamelCase  }
   - { key: readability-identifier-naming.StaticConstantPrefix,    value: k          }
   - { key: readability-implicit-bool-conversion.AllowIntegerConditions,  value: 1   }
