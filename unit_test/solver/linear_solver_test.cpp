@@ -29,6 +29,7 @@
 // clang-format on
 
 #include "g2o/solvers/dense/linear_solver_dense.h"
+#include "g2o/solvers/eigen/linear_solver_block_cholesky.h"
 #include "g2o/solvers/eigen/linear_solver_eigen.h"
 #include "g2o/solvers/pcg/linear_solver_pcg.h"
 #ifdef G2O_HAVE_CSPARSE
@@ -61,6 +62,30 @@ struct NoopOrdering {
     (void)solver;
   }
 };
+
+//! the type of the blocks of the matrix a linear solver works on
+template <typename T>
+struct SolverMatrixType;
+
+template <template <typename> class Solver, typename MatrixType>
+struct SolverMatrixType<Solver<MatrixType>> {
+  using type = MatrixType;
+};
+
+/**
+ * Copy the blocks of src into dest. Both have the same block structure, but the
+ * type of the blocks may differ.
+ */
+template <typename MatrixType>
+void copyBlocks(const g2o::SparseBlockMatrixX& src,
+                g2o::SparseBlockMatrix<MatrixType>& dest) {
+  dest = g2o::SparseBlockMatrix<MatrixType>(
+      src.rowBlockIndices().data(), src.colBlockIndices().data(),
+      src.rowBlockIndices().size(), src.colBlockIndices().size());
+  for (int c = 0; c < static_cast<int>(src.blockCols().size()); ++c)
+    for (const auto& [r, block] : src.blockCols()[c])
+      *dest.block(r, c, true) = *block;
+}
 }  // namespace
 
 /**
@@ -72,15 +97,18 @@ class LS : public testing::Test {
  public:
   using LinearSolverType = typename T::first_type;
   using OrderingType = typename T::second_type;
+  using MatrixType = typename SolverMatrixType<LinearSolverType>::type;
 
   LS() : linearsolver_(std::make_unique<LinearSolverType>()) {
-    g2o::internal::fillTestMatrix(sparse_matrix_);
+    g2o::SparseBlockMatrixX test_matrix;
+    g2o::internal::fillTestMatrix(test_matrix);
+    copyBlocks(test_matrix, sparse_matrix_);
   }
 
  protected:
   std::unique_ptr<LinearSolverType> linearsolver_;
   OrderingType ordering_;
-  g2o::SparseBlockMatrixX sparse_matrix_;
+  g2o::SparseBlockMatrix<MatrixType> sparse_matrix_;
   g2o::MatrixX matrix_inverse_ = g2o::internal::createTestMatrixInverse();
   g2o::VectorX x_vector_ = g2o::internal::createTestVectorX();
   g2o::VectorX b_vector_ = g2o::internal::createTestVectorB();
@@ -232,6 +260,7 @@ using LinearSolverTypes = ::testing::Types<
 #endif
     std::pair<g2o::LinearSolverEigen<g2o::MatrixX>, NoBlockOrdering>,
     std::pair<g2o::LinearSolverEigen<g2o::MatrixX>, BlockOrdering>,
+    std::pair<g2o::LinearSolverBlockCholesky<g2o::Matrix3>, NoopOrdering>,
     std::pair<g2o::LinearSolverDense<g2o::MatrixX>, NoopOrdering>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(LinearSolver, LS, LinearSolverTypes, );
 
