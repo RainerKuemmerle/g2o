@@ -4,9 +4,12 @@
 # usage: script/clang-tidy-diff.sh <base commit> <build directory>
 #
 # The build directory has to be configured by CMake with
-# -DCMAKE_EXPORT_COMPILE_COMMANDS=ON. Warnings do not result in a failure, but
-# are shown as annotations if running as a Github action. The script fails if
-# clang-tidy is not able to process a file.
+# -DCMAKE_EXPORT_COMPILE_COMMANDS=ON. The findings are shown as annotations if
+# running as a GitHub action. The script fails for the checks which are listed as
+# WarningsAsErrors in .clang-tidy or if clang-tidy is not able to process a file.
+#
+# Meant to be executed by pre-commit, which provides clang-tidy:
+#   pre-commit run clang-tidy --hook-stage manual --all-files
 
 set -euo pipefail
 
@@ -23,26 +26,24 @@ if [ ! -f "${build_dir}/compile_commands.json" ]; then
   exit 2
 fi
 
-# The name of the script contains the version, take the latest
-tidy_diff=$(find /usr/bin -name 'clang-tidy-diff-*.py' | sort -V | tail -n 1)
-if [ -z "${tidy_diff}" ]; then
-  echo "clang-tidy-diff not found, please install clang-tidy" >&2
+if ! command -v clang-tidy-diff.py > /dev/null; then
+  echo "clang-tidy-diff.py not found, please run this script by pre-commit" >&2
   exit 2
 fi
-version=$(basename "${tidy_diff}" .py)
-version=${version##*-}
 
-# The viewer and the Python wrapper require additional dependencies
+# The viewer and the Python wrapper require additional dependencies, the parser
+# is generated.
 changes=$(git diff -U0 --no-color "${base}" -- '*.cpp' '*.h' '*.hpp' \
-  ':!g2o/EXTERNAL' ':!g2o/apps/g2o_viewer' ':!python')
+  ':!g2o/EXTERNAL' ':!g2o/apps/g2o_viewer' ':!python' \
+  ':!g2o/examples/interactive_slam/slam_parser/parser')
 if [ -z "${changes}" ]; then
   echo "No changes to check"
   exit 0
 fi
 
 status=0
-output=$(echo "${changes}" | "${tidy_diff}" -p1 -path "${build_dir}" \
-  -clang-tidy-binary "clang-tidy-${version}" -j "${JOBS:-2}" -quiet \
+output=$(echo "${changes}" | clang-tidy-diff.py -p1 -path "${build_dir}" \
+  -j "${JOBS:-2}" -quiet \
   -iregex '.*\.(cpp|h|hpp)' 2>&1) || status=$?
 echo "${output}"
 

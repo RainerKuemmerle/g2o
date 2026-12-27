@@ -119,13 +119,13 @@ jobs:
     - name: Install dependencies on Ubuntu
       run: |
           sudo apt update
-          sudo apt install clang-tidy libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+          sudo apt install pipx libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
 
     - name: Configure CMake
       run: cmake -B ${{github.workspace}}/build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_UNITTESTS=ON -DG2O_USE_OPENGL=OFF -DCMAKE_BUILD_TYPE=Debug
 
     - name: Run clang-tidy
-      run: JOBS=$(nproc) script/clang-tidy-diff.sh HEAD^1 ${{github.workspace}}/build
+      run: JOBS=$(nproc) pipx run pre-commit run clang-tidy --hook-stage manual --all-files
 
   consumer:
     name: Installed CMake package
