@@ -35,12 +35,13 @@
 
 #include "Eigen/Cholesky"
 #include "Eigen/Core"
-#include "Eigen/OrderingMethods"
-#include "Eigen/SparseCore"
 
 #include "g2o/core/batch_stats.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/linear_solver.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
+#include "g2o/core/matrix_structure.h"
+#include "g2o/solvers/eigen/eigen_amd.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/timeutil.h"
 
@@ -94,7 +95,6 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
  protected:
   using Block = Eigen::Matrix<double, kBlockDim, kBlockDim>;
   using BlockVector = Eigen::Matrix<double, kBlockDim, 1>;
-  using SparseMatrix = Eigen::SparseMatrix<double, Eigen::ColMajor>;
 
   bool init_ = true;
   int size_ = 0;  ///< number of block columns
@@ -153,7 +153,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
       }
     }
 
-    computeOrdering(A);
+    if (!computeOrdering(A)) return false;
     const std::vector<int> parent = permuteStructure(A);
     computeFactorStructure(parent);
 
@@ -169,22 +169,15 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   }
 
   //! fill-in reducing ordering of the blocks by AMD
-  void computeOrdering(const SparseBlockMatrix<MatrixType>& A) {
+  bool computeOrdering(const SparseBlockMatrix<MatrixType>& A) {
     permutation_.resize(size_);
-    if (size_ == 0) return;
-    std::vector<int> columnPtr(size_ + 1);
-    std::vector<int> rowIndex(A.nonZeroBlocks());
-    A.fillBlockStructure(columnPtr.data(), rowIndex.data());
-    const std::vector<double> values(columnPtr.back(), 0.);
-    const SparseMatrix pattern = Eigen::Map<const SparseMatrix>(
-        size_, size_, columnPtr.back(), columnPtr.data(), rowIndex.data(),
-        values.data());
-
-    Eigen::AMDOrdering<typename SparseMatrix::StorageIndex> ordering;
-    Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic> inverse;
-    ordering(pattern, inverse);
-    // AMD provides the block which is placed at each position
-    for (int i = 0; i < size_; ++i) permutation_[inverse.indices()(i)] = i;
+    if (size_ == 0) return true;
+    MatrixStructure structure;
+    VectorXI ordering;
+    if (!this->computeBlockOrdering(A, structure, eigenAmd, ordering))
+      return false;
+    for (int i = 0; i < size_; ++i) permutation_[ordering(i)] = i;
+    return true;
   }
 
   /**
