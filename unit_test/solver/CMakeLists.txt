@@ -1,6 +1,7 @@
 set(UNITTEST_SOLVER_SRC
   sparse_system_helper.cpp sparse_system_helper.h
   allocate_algorithm_test.cpp
+  block_cholesky_algorithms_test.cpp
   linear_solver_test.cpp
   linear_solver_block_cholesky_test.cpp
   structure_only_solver_test.cpp)

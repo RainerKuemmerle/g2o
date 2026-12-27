@@ -27,15 +27,19 @@
 #include "g2o/solvers/eigen/linear_solver_block_cholesky.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <limits>
 #include <random>
 #include <set>
+#include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "Eigen/Cholesky"
 #include "gtest/gtest.h"
 
+#include "g2o/core/batch_stats.h"
 #include "g2o/core/sparse_block_matrix.h"
 
 namespace {
@@ -112,6 +116,41 @@ void expectSolution(
   EXPECT_TRUE(x.isApprox(expected, 1e-8));
   EXPECT_EQ(system.b, b);
 }
+
+//! collect the statistics during the lifetime of the object
+class ScopedStatistics {
+ public:
+  ScopedStatistics() { g2o::G2OBatchStatistics::setGlobalStats(&stats); }
+  ~ScopedStatistics() { g2o::G2OBatchStatistics::setGlobalStats(nullptr); }
+  ScopedStatistics(const ScopedStatistics&) = delete;
+  ScopedStatistics& operator=(const ScopedStatistics&) = delete;
+
+  g2o::G2OBatchStatistics stats;
+};
+
+//! change into an empty directory during the lifetime of the object
+class ScopedTempDirectory {
+ public:
+  explicit ScopedTempDirectory(const std::string& name)
+      : previous_(std::filesystem::current_path()),
+        path_(std::filesystem::temp_directory_path() /
+              (name + std::to_string(std::random_device()()))) {
+    std::filesystem::create_directory(path_);
+    std::filesystem::current_path(path_);
+  }
+  ~ScopedTempDirectory() {
+    std::error_code ignored;
+    std::filesystem::current_path(previous_, ignored);
+    std::filesystem::remove_all(path_, ignored);
+  }
+  ScopedTempDirectory(const ScopedTempDirectory&) = delete;
+  ScopedTempDirectory& operator=(const ScopedTempDirectory&) = delete;
+
+ private:
+  std::filesystem::path previous_;
+  std::filesystem::path path_;
+};
+
 }  // namespace
 
 template <typename T>
@@ -214,5 +253,91 @@ TYPED_TEST(BlockCholesky, Inverse) {
             .norm(),
         1e-8 * inverse.norm())
         << "block " << r << " " << c;
+  }
+}
+
+TYPED_TEST(BlockCholesky, EmptyMatrix) {
+  const g2o::SparseBlockMatrix<
+      Eigen::Matrix<double, TestFixture::kDim, TestFixture::kDim>>
+      empty;
+  EXPECT_TRUE(this->solver.solve(empty, nullptr, nullptr));
+}
+
+TYPED_TEST(BlockCholesky, IgnoresLowerTriangle) {
+  constexpr int kDim = TestFixture::kDim;
+  RandomSystem<kDim> system(20, 40, 8);
+  const g2o::VectorX expected = system.dense().llt().solve(system.b);
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (const auto& [i, j] : system.edges)
+    system.A.block(j, i, true)->setConstant(nan);
+  for (int i = 0; i < 20; ++i) (*system.A.block(i, i))(kDim - 1, 0) = nan;
+
+  g2o::VectorX x = g2o::VectorX::Zero(system.size);
+  ASSERT_TRUE(this->solver.solve(system.A, x.data(), system.b.data()));
+  EXPECT_TRUE(x.isApprox(expected, 1e-8));
+}
+
+TYPED_TEST(BlockCholesky, WrongBlockSize) {
+  constexpr int kDim = TestFixture::kDim;
+  const std::vector<int> larger = {kDim, 2 * kDim + 1};
+  using Matrix = g2o::SparseBlockMatrix<Eigen::Matrix<double, kDim, kDim>>;
+  const Matrix large_block(larger.data(), larger.data(), 2, 2);
+
+  g2o::VectorX x = g2o::VectorX::Zero(2 * kDim + 1);
+  g2o::VectorX b = g2o::VectorX::Ones(2 * kDim + 1);
+  EXPECT_FALSE(this->solver.solve(large_block, x.data(), b.data()));
+  double** blocks = nullptr;
+  EXPECT_FALSE(this->solver.solveBlocks(blocks, large_block));
+  EXPECT_EQ(nullptr, blocks);
+
+  // the solver is still usable
+  RandomSystem<kDim> system(10, 15, 9);
+  expectSolution(this->solver, system);
+}
+
+TYPED_TEST(BlockCholesky, WriteDebug) {
+  RandomSystem<TestFixture::kDim> system(5, 6, 10);
+  (*system.A.block(2, 2))(0, 0) = -1.;
+  g2o::VectorX x = g2o::VectorX::Zero(system.size);
+
+  const ScopedTempDirectory directory("g2o_block_cholesky_");
+  ASSERT_FALSE(this->solver.writeDebug());
+  EXPECT_FALSE(this->solver.solve(system.A, x.data(), system.b.data()));
+  EXPECT_FALSE(std::filesystem::exists("debug.txt"));
+
+  this->solver.setWriteDebug(true);
+  EXPECT_FALSE(this->solver.solve(system.A, x.data(), system.b.data()));
+  ASSERT_TRUE(std::filesystem::exists("debug.txt"));
+  EXPECT_GT(std::filesystem::file_size("debug.txt"), 0U);
+}
+
+TYPED_TEST(BlockCholesky, Statistics) {
+  constexpr int kDim = TestFixture::kDim;
+  constexpr int kNumBlocks = 8;
+  constexpr int kNumPairs = kNumBlocks * (kNumBlocks - 1) / 2;
+  // the factor of a block diagonal and of a dense matrix is known
+  for (const int num_edges : {0, kNumPairs}) {
+    RandomSystem<kDim> system(kNumBlocks, num_edges, 11);
+    const size_t expected =
+        kNumBlocks * kDim * (kDim + 1) / 2 + num_edges * kDim * kDim;
+
+    this->solver.init();
+    {
+      ScopedStatistics scoped;
+      expectSolution(this->solver, system);
+      EXPECT_EQ(expected, scoped.stats.choleskyNNZ);
+      EXPECT_GT(scoped.stats.timeSymbolicDecomposition, 0.);
+      EXPECT_GT(scoped.stats.timeNumericDecomposition, 0.);
+    }
+    {
+      // the symbolic decomposition is computed only once
+      ScopedStatistics scoped;
+      double** blocks = nullptr;
+      ASSERT_TRUE(this->solver.solveBlocks(blocks, system.A));
+      this->solver.deallocateBlocks(system.A, blocks);
+      EXPECT_EQ(expected, scoped.stats.choleskyNNZ);
+      EXPECT_EQ(0., scoped.stats.timeSymbolicDecomposition);
+    }
   }
 }
