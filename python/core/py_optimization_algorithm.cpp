@@ -29,12 +29,18 @@ void declareOptimizationAlgorithm(py::module_& m) {
         return new OptimizationAlgorithmGaussNewton(std::move(solver));
       }));
 
+  py::enum_<Damping>(m, "Damping", "enum.Enum")
+      .value("IDENTITY", Damping::kIdentity)
+      .value("DIAGONAL", Damping::kDiagonal);
+
   py::class_<OptimizationAlgorithmLevenberg, OptimizationAlgorithmWithHessian>(
       m, "OptimizationAlgorithmLevenberg")
       .def(py::new_([](PyBlockSolverBase& blockSolver) {
         auto solver = blockSolver.solver();
         return new OptimizationAlgorithmLevenberg(std::move(solver));
-      }));
+      }))
+      .def("set_damping", &OptimizationAlgorithmLevenberg::setDamping)
+      .def("damping", &OptimizationAlgorithmLevenberg::damping);
 
   py::class_<OptimizationAlgorithmDogleg, OptimizationAlgorithmWithHessian>(
       m, "OptimizationAlgorithmDogleg")
