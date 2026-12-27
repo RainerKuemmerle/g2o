@@ -65,9 +65,11 @@ class OpenMPMutex {
   OpenMPMutex() = default;
   ~OpenMPMutex() { assert(cnt_ == 0 && "Freeing locked mutex"); }
   void lock() {  // NOLINT
+    // NOLINTNEXTLINE(bugprone-assert-side-effect)
     assert(++cnt_ == 1 && "Locking already locked mutex");
   }
   void unlock() {  // NOLINT
+    // NOLINTNEXTLINE(bugprone-assert-side-effect)
     assert(--cnt_ == 0 && "Trying to unlock a mutex which is not locked");
   }
 
