@@ -26,11 +26,13 @@
 
 #include "g2o/core/estimate_propagator.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/sparse_optimizer.h"
@@ -95,8 +97,16 @@ void EstimatePropagator::propagate(
     double maxEdgeCost) {
   reset();
 
+  // The iteration order of the unordered containers depends on the addresses
+  // of their elements. Ties in the costs are resolved by the order in which we
+  // visit them, hence sort by ID to obtain a reproducible result.
+  std::vector<std::shared_ptr<HyperGraph::Vertex>> roots(vset.begin(),
+                                                         vset.end());
+  std::sort(roots.begin(), roots.end(),
+            [](const auto& a, const auto& b) { return a->id() < b->id(); });
+
   PriorityQueue frontier;
-  for (const auto& vit : vset) {
+  for (const auto& vit : roots) {
     auto v = std::static_pointer_cast<OptimizableGraph::Vertex>(vit);
     auto it = adjacencyMap_.find(v);
     assert(it != adjacencyMap_.end());
@@ -127,7 +137,14 @@ void EstimatePropagator::propagate(
       continue;
     }
 
-    for (const auto& h_edge : u_edges.first->second) {
+    auto sorted_edges = u_edges.first->second;
+    std::sort(sorted_edges.begin(), sorted_edges.end(),
+              [](const auto& a, const auto& b) {
+                return OptimizableGraph::EdgeIDCompare()(
+                    static_cast<const OptimizableGraph::Edge*>(a.get()),
+                    static_cast<const OptimizableGraph::Edge*>(b.get()));
+              });
+    for (const auto& h_edge : sorted_edges) {
       auto edge = std::static_pointer_cast<OptimizableGraph::Edge>(h_edge);
       int maxFrontier = -1;
       OptimizableGraph::VertexSet initializedVertices;
