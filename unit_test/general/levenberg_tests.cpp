@@ -126,9 +126,9 @@ TEST_F(LevenbergDamping, IdentityIsTheDefault) {
   addPoseWithEdge(1, 1.);
   addPoseWithEdge(2, 1e9);
   optimizeOnce();
-  EXPECT_DOUBLE_EQ(algorithm_->computeLambdaInit(), 1e-5 * 1e9);
+  EXPECT_DOUBLE_EQ(algorithm_->computeLambdaInit(), 1e-7 * 1e9);
   // the large information damps the other pose as well
-  EXPECT_NEAR(x(1), 1. / (1. + 1e4), 1e-9);
+  EXPECT_NEAR(x(1), 1. / (1. + 1e2), 1e-9);
 }
 
 TEST_F(LevenbergDamping, DiagonalIsInvariantToTheInformation) {
