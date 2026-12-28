@@ -201,7 +201,8 @@ TYPED_TEST(BlockCholesky, SolutionInPlace) {
 TYPED_TEST(BlockCholesky, NotPositiveDefinite) {
   constexpr int kDim = TestFixture::kDim;
   RandomSystem<kDim> system(20, 40, 6);
-  g2o::VectorX x = g2o::VectorX::Zero(system.size);
+  const g2o::VectorX untouched = g2o::VectorX::LinSpaced(system.size, 1., 2.);
+  g2o::VectorX x = untouched;
   const double nan = std::numeric_limits<double>::quiet_NaN();
 
   // fail at different stages of the decomposition
@@ -211,6 +212,10 @@ TYPED_TEST(BlockCholesky, NotPositiveDefinite) {
       const double valid_value = diagonal(kDim - 1, kDim - 1);
       diagonal(kDim - 1, kDim - 1) = value;
       EXPECT_FALSE(this->solver.solve(system.A, x.data(), system.b.data()));
+      EXPECT_EQ(untouched, x);
+      // solving in place
+      EXPECT_FALSE(this->solver.solve(system.A, x.data(), x.data()));
+      EXPECT_EQ(untouched, x);
       diagonal(kDim - 1, kDim - 1) = valid_value;
       expectSolution(this->solver, system);
     }
@@ -222,6 +227,7 @@ TYPED_TEST(BlockCholesky, NotPositiveDefinite) {
     const double valid_value = block(0, 0);
     block(0, 0) = nan;
     EXPECT_FALSE(this->solver.solve(system.A, x.data(), system.b.data()));
+    EXPECT_EQ(untouched, x);
     block(0, 0) = valid_value;
     expectSolution(this->solver, system);
   }

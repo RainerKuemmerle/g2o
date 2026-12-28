@@ -81,9 +81,9 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   bool solve(const SparseBlockMatrix<MatrixType>& A, double* x,
              double* b) override {
     double t;
-    if (!computeCholesky(A, t)) return false;
+    if (!computeCholesky(A, t, b)) return false;
 
-    solveWithFactor(x, b);
+    solveBackward(x);
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
       globalStats->timeNumericDecomposition = get_monotonic_time() - t;
@@ -123,14 +123,18 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   std::vector<int> columnEnd_;
   std::vector<BlockVector> y_;  ///< permuted right hand side / solution
 
-  //! compute the decomposition, t is set to the start of the numeric part
-  bool computeCholesky(const SparseBlockMatrix<MatrixType>& A, double& t) {
+  /**
+   * Compute the decomposition, t is set to the start of the numeric part. A
+   * right hand side b is forward substituted along the way, see factorize().
+   */
+  bool computeCholesky(const SparseBlockMatrix<MatrixType>& A, double& t,
+                       const double* b = nullptr) {
     // the symbolic decomposition is only required once after init()
     if (init_ && !computeSymbolicDecomposition(A)) return false;
     init_ = false;
 
     t = get_monotonic_time();
-    if (!factorize(A)) {  // the matrix is not positive definite
+    if (!factorize(A, b)) {  // the matrix is not positive definite
       if (this->writeDebug()) {
         G2O_ERROR(
             "Cholesky failure, writing debug.txt (Hessian loadable by Octave)");
@@ -341,8 +345,12 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
     }
   }
 
-  //! numeric decomposition, computes one row of L after the other
-  bool factorize(const SparseBlockMatrix<MatrixType>& A) {
+  /**
+   * Numeric decomposition, computes one row of L after the other. If b is not
+   * nullptr, y_ is the solution of L y = P b afterwards, where P is the
+   * ordering.
+   */
+  bool factorize(const SparseBlockMatrix<MatrixType>& A, const double* b) {
     assert(static_cast<int>(A.blockCols().size()) == size_ &&
            "Matrix changed without calling init()");
     size_t numBlocks = 0;
@@ -359,6 +367,10 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
 
     std::copy(factorColumnPtr_.begin(), factorColumnPtr_.end() - 1,
               columnEnd_.begin());
+    if (b) {
+      for (int i = 0; i < size_; ++i)
+        y_[permutation_[i]] = Eigen::Map<const BlockVector>(b + scalarIndex(i));
+    }
     for (int k = 0; k < size_; ++k) {
       for (int p = columnPtr_[k]; p < columnPtr_[k + 1]; ++p) {
         const MatrixType& block = *blocks_[source_[p]];
@@ -381,12 +393,13 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
         for (int p = begin + 1; p < columnEnd_[i]; ++p)
           work_[factorRowIndex_[p]].noalias() -= factor_[p] * lki.transpose();
         subtractOuterProduct(diagonal, lki);
+        if (b) y_[k].noalias() -= lki * y_[i];
         ++columnEnd_[i];
       }
 
-      if (!decomposeDiagonal(diagonal, factor_[columnEnd_[k]++],
-                             inverseDiagonal_[k]))
-        return false;
+      Block& lkk = factor_[columnEnd_[k]++];
+      if (!decomposeDiagonal(diagonal, lkk, inverseDiagonal_[k])) return false;
+      if (b) solveLower(lkk, inverseDiagonal_[k], y_[k]);
     }
     return true;
   }
@@ -396,16 +409,8 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
     return static_cast<std::ptrdiff_t>(block) * kBlockDim;
   }
 
-  //! solve L L^T x = b, x and b may be the same memory
-  void solveWithFactor(double* x, const double* b) {
-    for (int i = 0; i < size_; ++i)
-      y_[permutation_[i]] = Eigen::Map<const BlockVector>(b + scalarIndex(i));
-    for (int j = 0; j < size_; ++j) {
-      const int begin = factorColumnPtr_[j];
-      solveLower(factor_[begin], inverseDiagonal_[j], y_[j]);
-      for (int p = begin + 1; p < factorColumnPtr_[j + 1]; ++p)
-        y_[factorRowIndex_[p]].noalias() -= factor_[p] * y_[j];
-    }
+  //! solve L^T P x = y_ for x
+  void solveBackward(double* x) {
     for (int j = size_ - 1; j >= 0; --j) {
       const int begin = factorColumnPtr_[j];
       for (int p = begin + 1; p < factorColumnPtr_[j + 1]; ++p)
