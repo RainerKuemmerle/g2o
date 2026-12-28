@@ -29,11 +29,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <vector>
 
-#include "Eigen/Cholesky"
 #include "Eigen/Core"
 
 #include "g2o/core/batch_stats.h"
@@ -117,6 +117,8 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   /** numeric decomposition **/
   std::vector<const MatrixType*> blocks_;  ///< the blocks of A
   std::vector<Block> factor_;              ///< the blocks of L
+  //! reciprocals of the diagonal of L, per block column
+  std::vector<BlockVector> inverseDiagonal_;
   std::vector<Block> work_;  ///< dense column of blocks, zero in between
   std::vector<int> columnEnd_;
   std::vector<BlockVector> y_;  ///< permuted right hand side / solution
@@ -159,6 +161,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
 
     work_.assign(size_, Block::Zero());
     y_.resize(size_);
+    inverseDiagonal_.resize(size_);
     columnEnd_.resize(size_);
     factor_.resize(factorColumnPtr_[size_]);
 
@@ -276,6 +279,68 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
     }
   }
 
+  /** kernels on single blocks, L is lower triangular **/
+  /**
+   * Solve X L^T = B^T for X. The substitution proceeds column by column of X,
+   * such that it is vectorized over the rows.
+   */
+  static void solveOffDiagonal(const Block& l,
+                               const BlockVector& inverseDiagonal,
+                               const Block& b, Block& x) {
+    for (int c = 0; c < kBlockDim; ++c) {
+      BlockVector column = b.row(c).transpose();
+      for (int d = 0; d < c; ++d) column -= x.col(d) * l(c, d);
+      x.col(c) = column * inverseDiagonal(c);
+    }
+  }
+
+  //! a -= x x^T, only the lower triangle of a is updated
+  static void subtractOuterProduct(Block& a, const Block& x) {
+    for (int c = 0; c < kBlockDim; ++c)
+      for (int r = c; r < kBlockDim; ++r) a(r, c) -= x.row(r).dot(x.row(c));
+  }
+
+  /**
+   * Cholesky decomposition L L^T = A, only the lower triangle of A is read.
+   * @returns false if A is not positive definite or contains NaN
+   */
+  static bool decomposeDiagonal(const Block& a, Block& l,
+                                BlockVector& inverseDiagonal) {
+    l.setZero();
+    for (int c = 0; c < kBlockDim; ++c) {
+      double pivot = a(c, c);
+      for (int d = 0; d < c; ++d) pivot -= l(c, d) * l(c, d);
+      if (!(pivot > 0.)) return false;  // also detects NaN
+      l(c, c) = std::sqrt(pivot);
+      inverseDiagonal(c) = 1. / l(c, c);
+      for (int r = c + 1; r < kBlockDim; ++r) {
+        double value = a(r, c);
+        for (int d = 0; d < c; ++d) value -= l(r, d) * l(c, d);
+        l(r, c) = value * inverseDiagonal(c);
+      }
+    }
+    return true;
+  }
+
+  //! forward substitution, solve L y = y
+  static void solveLower(const Block& l, const BlockVector& inverseDiagonal,
+                         BlockVector& y) {
+    for (int r = 0; r < kBlockDim; ++r) {
+      for (int c = 0; c < r; ++c) y(r) -= l(r, c) * y(c);
+      y(r) *= inverseDiagonal(r);
+    }
+  }
+
+  //! backward substitution, solve L^T y = y
+  static void solveLowerTransposed(const Block& l,
+                                   const BlockVector& inverseDiagonal,
+                                   BlockVector& y) {
+    for (int r = kBlockDim - 1; r >= 0; --r) {
+      for (int c = r + 1; c < kBlockDim; ++c) y(r) -= l(c, r) * y(c);
+      y(r) *= inverseDiagonal(r);
+    }
+  }
+
   //! numeric decomposition, computes one row of L after the other
   bool factorize(const SparseBlockMatrix<MatrixType>& A) {
     assert(static_cast<int>(A.blockCols().size()) == size_ &&
@@ -309,22 +374,19 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
       // and hence reset to zero before the diagonal block is decomposed
       for (int t = rowPtr_[k]; t < rowPtr_[k + 1]; ++t) {
         const int i = rowColumns_[t];
-        Block z = work_[i];
-        work_[i].setZero();
         const int begin = factorColumnPtr_[i];
-        factor_[begin].template triangularView<Eigen::Lower>().solveInPlace(z);
+        Block& lki = factor_[columnEnd_[i]];  // the block in row k, column i
+        solveOffDiagonal(factor_[begin], inverseDiagonal_[i], work_[i], lki);
+        work_[i].setZero();
         for (int p = begin + 1; p < columnEnd_[i]; ++p)
-          work_[factorRowIndex_[p]].noalias() -= factor_[p] * z;
-        diagonal.noalias() -= z.transpose() * z;
-        factor_[columnEnd_[i]++] = z.transpose();
+          work_[factorRowIndex_[p]].noalias() -= factor_[p] * lki.transpose();
+        subtractOuterProduct(diagonal, lki);
+        ++columnEnd_[i];
       }
 
-      const Eigen::LLT<Block> llt(diagonal);
-      // info() does not detect NaN
-      if (llt.info() != Eigen::Success ||
-          !(llt.matrixLLT().diagonal().array() > 0.).all())
+      if (!decomposeDiagonal(diagonal, factor_[columnEnd_[k]++],
+                             inverseDiagonal_[k]))
         return false;
-      factor_[columnEnd_[k]++] = llt.matrixL();
     }
     return true;
   }
@@ -340,8 +402,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
       y_[permutation_[i]] = Eigen::Map<const BlockVector>(b + scalarIndex(i));
     for (int j = 0; j < size_; ++j) {
       const int begin = factorColumnPtr_[j];
-      factor_[begin].template triangularView<Eigen::Lower>().solveInPlace(
-          y_[j]);
+      solveLower(factor_[begin], inverseDiagonal_[j], y_[j]);
       for (int p = begin + 1; p < factorColumnPtr_[j + 1]; ++p)
         y_[factorRowIndex_[p]].noalias() -= factor_[p] * y_[j];
     }
@@ -349,10 +410,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
       const int begin = factorColumnPtr_[j];
       for (int p = begin + 1; p < factorColumnPtr_[j + 1]; ++p)
         y_[j].noalias() -= factor_[p].transpose() * y_[factorRowIndex_[p]];
-      factor_[begin]
-          .template triangularView<Eigen::Lower>()
-          .transpose()
-          .solveInPlace(y_[j]);
+      solveLowerTransposed(factor_[begin], inverseDiagonal_[j], y_[j]);
     }
     for (int i = 0; i < size_; ++i)
       Eigen::Map<BlockVector>(x + scalarIndex(i)) = y_[permutation_[i]];
