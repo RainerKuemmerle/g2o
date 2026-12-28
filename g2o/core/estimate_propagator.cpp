@@ -34,6 +34,7 @@
 #include <utility>
 #include <vector>
 
+#include "g2o/core/hyper_graph.h"
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/stuff/logger.h"
