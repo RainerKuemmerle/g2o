@@ -57,7 +57,7 @@ G2O_CORE_API std::istream& operator>>(std::istream& is, Damping& damping);
  * with the property "damping" being "identity" or "diagonal".
  *
  * Damping::kIdentity (default) adds the same lambda to every variable. It
- * starts with lambda = 1e-5 times the largest entry on the diagonal of H. A
+ * starts with lambda = 1e-7 times the largest entry on the diagonal of H. A
  * large value acts as a safety net for poor initial estimates.
  *
  * Damping::kDiagonal follows Ceres: every variable is damped in proportion to
@@ -113,7 +113,7 @@ class G2O_CORE_API OptimizationAlgorithmLevenberg
   std::shared_ptr<Property<double>> userLambdaInit_;
   std::shared_ptr<Property<Damping>> damping_;
   double currentLambda_ = cst(-1.);
-  double tau_ = cst(1e-5);
+  double tau_ = cst(1e-7);
   double goodStepLowerScale_ = cst(1. / 3.);  ///< lower bound for lambda
                                               ///< decrease if a good LM step
   double goodStepUpperScale_ = cst(2. / 3.);  ///< upper bound for lambda
