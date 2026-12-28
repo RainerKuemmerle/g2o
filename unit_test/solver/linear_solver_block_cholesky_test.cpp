@@ -159,9 +159,9 @@ class BlockCholesky : public testing::Test {
   static constexpr int kDim = T::value;
   g2o::LinearSolverBlockCholesky<Eigen::Matrix<double, kDim, kDim>> solver;
 };
-using BlockDimensions = ::testing::Types<std::integral_constant<int, 2>,
-                                         std::integral_constant<int, 3>,
-                                         std::integral_constant<int, 6>>;
+using BlockDimensions = ::testing::Types<
+    std::integral_constant<int, 2>, std::integral_constant<int, 3>,
+    std::integral_constant<int, 6>, std::integral_constant<int, 7>>;
 TYPED_TEST_SUITE(BlockCholesky, BlockDimensions, );
 
 TYPED_TEST(BlockCholesky, RandomPattern) {
