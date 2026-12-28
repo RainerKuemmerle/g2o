@@ -2,6 +2,7 @@
 [ ] constraints: bounds on variables, hard equality / inequality constraints
 [ ] graduated non-convexity: annealing schedule for the robust kernels
 [ ] incremental solving in the core library (only available as the GPL example g2o_incremental)
+[ ] supernodes for the block Cholesky solver: only pays off with AVX2 / FMA kernels selected at runtime, keep the current code for graphs with little fill-in (prototype in the local branch pymem-block-cholesky-supernodes)
 [x] Investigate whether g2o/types/slam3d/se3quat.cpp itself should be corrected so the abs(d) > 0.99999 branch is no longer shared by near-identity and near-pi rotations.
 [ ] updateCache into CRTP/functor to avoid call of virtual method
 [ ] Investigate CRTP for edges
