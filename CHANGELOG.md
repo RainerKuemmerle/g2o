@@ -47,6 +47,8 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Marginals included the damping factor of Levenberg if using the Schur complement. Requesting the marginals of a fixed or marginalized vertex accessed invalid memory, it returns `false` now.
 - The weight of the DCS kernel was negative for outliers. Its cost now includes the term for the switch variable.
 - Saving a `.g2o` file only stored six digits.
+- Quaternions of `VertexSE3`, `EdgeSE3`, and other types using `Isometry3` were not normalized after loading. The optimization converged to a wrong result, if the file only has a few digits.
+- `computeInitialGuess()` and the option `--guess` depended on the memory layout. The result is reproducible now.
 - Loading a file could crash or read invalid memory for lines having only whitespace and for elements with a wrong number of values.
 - `EdgeLine2D` did not normalize the angle of the error.
 - Simulator: The line and the point-line sensor for 2D segments observed the segments which are not visible, and clipping a segment at the maximum range returned the wrong end point.
