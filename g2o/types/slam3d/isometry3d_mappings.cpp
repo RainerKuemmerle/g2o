@@ -137,7 +137,8 @@ Isometry3 fromVectorET(const Vector6& v) {
 
 Isometry3 fromVectorQT(const Vector7& v) {
   Isometry3 t;
-  t = Quaternion(v[6], v[3], v[4], v[5]).toRotationMatrix();
+  // normalize to recover the precision lost by storing as human readable text
+  t = Quaternion(v[6], v[3], v[4], v[5]).normalized().toRotationMatrix();
   t.translation() = v.head<3>();
   return t;
 }
