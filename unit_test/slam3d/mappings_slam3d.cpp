@@ -94,3 +94,18 @@ TEST(MappingsSlam3D, QT) {
   EXPECT_NEAR(
       0., (i1.translation() - i2.translation()).array().abs().maxCoeff(), 1e-6);
 }
+
+TEST(MappingsSlam3D, QTNotNormalized) {
+  // a quaternion read from a file has a limited number of digits
+  g2o::Vector7 qt;
+  qt << 1., 2., 3., 0.1, 0.2, 0.3, 0.93;
+
+  const g2o::Isometry3 i1 = g2o::internal::fromVectorQT(qt);
+
+  EXPECT_NEAR(0.,
+              (i1.linear() * i1.linear().transpose() - g2o::Matrix3::Identity())
+                  .array()
+                  .abs()
+                  .maxCoeff(),
+              1e-12);
+}
