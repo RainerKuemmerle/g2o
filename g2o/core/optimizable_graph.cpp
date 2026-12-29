@@ -886,8 +886,10 @@ bool OptimizableGraph::addGraph(OptimizableGraph& other) {
 
   for (const auto& id_v : other.vertices_) {
     if (!vertices_.emplace(id_v.first, id_v.second).second) continue;
-    // the index refers to the structure of the other graph
-    static_cast<Vertex*>(id_v.second.get())->setHessianIndex(-1);
+    // the index and the Hessian refer to the structure of the other graph
+    auto* v = static_cast<Vertex*>(id_v.second.get());
+    v->setHessianIndex(-1);
+    v->mapHessianMemory(nullptr);
   }
 
   std::vector<std::shared_ptr<HyperGraph::Edge>> added;

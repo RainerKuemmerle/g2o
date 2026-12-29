@@ -244,6 +244,20 @@ TEST(BlockSolver, VerticesAreUnmapped) {
   EXPECT_EQ(nullptr, landmark->hessianData());
 }
 
+// moved vertices must not refer to the solver of the other graph
+TEST(BlockSolver, AddGraphUnmapsVertices) {
+  PosesAndLandmarks data(true);
+  data.initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  ASSERT_EQ(1, data.optimizer.optimize(1));
+  ASSERT_NE(nullptr, data.poses[1]->hessianData());
+  ASSERT_NE(nullptr, data.landmarks[0]->hessianData());
+
+  g2o::SparseOptimizer graph;
+  ASSERT_TRUE(graph.addGraph(data.optimizer));
+  EXPECT_EQ(nullptr, data.poses[1]->hessianData());
+  EXPECT_EQ(nullptr, data.landmarks[0]->hessianData());
+}
+
 TEST(BlockSolver, VertexDestroyedBeforeSolver) {
   auto solver = createSolver();
   auto data = std::make_unique<PosesAndLandmarks>(true);
