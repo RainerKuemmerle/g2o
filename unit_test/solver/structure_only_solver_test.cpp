@@ -384,11 +384,14 @@ TEST_F(StructureOnlySolverTest3D, FixedPointTest) {
   // Run solver
   auto solver = std::make_unique<g2o::StructureOnlySolver<3>>();
   solver->setOptimizer(optimizer_.get());
-  ASSERT_TRUE(optimizer_->initializeOptimization());
+  // the point and the cameras are fixed, there is nothing to optimize
+  EXPECT_FALSE(optimizer_->initializeOptimization());
   EXPECT_TRUE(solver->init(false));
+  EXPECT_TRUE(solver->points().empty());
 
   g2o::Vector3 estimate_before = v_p->estimate();
-  auto result = solver->calc(solver->points(), 2, 10);
+  g2o::OptimizableGraph::VertexContainer points{v_p};
+  auto result = solver->calc(points, 2, 10);
   EXPECT_EQ(result, g2o::OptimizationAlgorithm::SolverResult::kOk);
 
   // Fixed point should not change

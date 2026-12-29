@@ -397,6 +397,12 @@ bool SparseOptimizer::initializeOptimization(HyperGraph::EdgeSet& eset) {
   for (const auto& it : eset) {
     auto* e = static_cast<OptimizableGraph::Edge*>(it.get());
     if (e->numUndefinedVertices()) continue;
+    // edges between fixed vertices do not take part in the optimization. Their
+    // error is constant, compute it once for chi2() of the graph.
+    if (e->allVerticesFixed()) {
+      e->computeError();
+      continue;
+    }
     for (auto& vit : e->vertices()) {
       auxVertexSet.insert(vit);
     }
@@ -485,8 +491,8 @@ int SparseOptimizer::optimize(int iterations, bool online) {
 
   if (ivMap_.empty()) {
     G2O_WARN(
-        "0 vertices to optimize, maybe forgot to call "
-        "initializeOptimization()");
+        "0 vertices to optimize, either all vertices are fixed or "
+        "initializeOptimization() was not called");
     return -1;
   }
 

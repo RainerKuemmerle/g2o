@@ -56,7 +56,9 @@
 #include "g2o/stuff/string_tools.h"
 #include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
+#include "g2o/types/slam2d/edge_se2_lotsofxy.h"
 #include "g2o/types/slam2d/edge_se2_pointxy_offset.h"
+#include "g2o/types/slam2d/edge_se2_prior.h"
 #include "g2o/types/slam2d/parameter_se2_offset.h"
 #include "g2o/types/slam2d/vertex_point_xy.h"
 #include "g2o/types/slam2d/vertex_se2.h"
@@ -282,6 +284,150 @@ TEST(General, GraphIndexMapping) {
   auto v2_it = findVertex(v2.get());
   EXPECT_LE(v1_it, p1_it);
   EXPECT_LE(v2_it, p1_it);
+}
+
+namespace {
+/**
+ * Unary, binary and multi edges on two levels with all, some, and none of the
+ * vertices being fixed. The vertices 0, 1, 4, 6, and 7 are fixed. The edges of
+ * the vertices 6 and 7 only have fixed vertices.
+ */
+struct FixedAndFreeVertices {
+  FixedAndFreeVertices() {
+    for (const int id : {0, 1, 2, 3, 7}) {
+      auto v = std::make_shared<g2o::VertexSE2>();
+      v->setId(id);
+      v->setEstimate(g2o::SE2(id, 0.1, 0.));
+      optimizer.addVertex(v);
+    }
+    for (const int id : {4, 5, 6}) {
+      auto v = std::make_shared<g2o::VertexPointXY>();
+      v->setId(id);
+      v->setEstimate(g2o::Vector2(id, 1.));
+      optimizer.addVertex(v);
+    }
+    for (const int id : {0, 1, 4, 6, 7}) optimizer.vertex(id)->setFixed(true);
+    for (const int level : {0, 1}) {
+      odometry(0, 1, level);
+      odometry(1, 2, level);
+      odometry(2, 3, level);
+      prior(0, level);
+      prior(2, level);
+      observations(0, {4}, level);
+      observations(0, {5}, level);
+      observations(1, {4, 6}, level);
+      observations(1, {4, 5}, level);
+    }
+    prior(7, 0);
+  }
+
+  void add(const std::shared_ptr<g2o::OptimizableGraph::Edge>& e, int level) {
+    e->setLevel(level);
+    EXPECT_TRUE(optimizer.addEdge(e));
+  }
+
+  void odometry(int from, int to, int level) {
+    auto e = std::make_shared<g2o::EdgeSE2>();
+    e->setVertex(0, optimizer.vertex(from));
+    e->setVertex(1, optimizer.vertex(to));
+    e->setMeasurement(g2o::SE2(1.5, 0., 0.));
+    add(e, level);
+  }
+
+  void prior(int id, int level) {
+    auto e = std::make_shared<g2o::EdgeSE2Prior>();
+    e->setVertex(0, optimizer.vertex(id));
+    e->setMeasurement(g2o::SE2(0.5, 0.5, 0.));
+    e->setInformation(g2o::Matrix3::Identity());
+    add(e, level);
+  }
+
+  void observations(int pose, const std::vector<int>& points, int level) {
+    auto e = std::make_shared<g2o::EdgeSE2LotsOfXY>();
+    e->resize(points.size() + 1);
+    e->setVertex(0, optimizer.vertex(pose));
+    for (std::size_t i = 0; i < points.size(); ++i)
+      e->setVertex(i + 1, optimizer.vertex(points[i]));
+    e->setMeasurement(g2o::VectorX::Ones(e->dimension()));
+    e->setInformation(g2o::MatrixX::Identity(e->dimension(), e->dimension()));
+    add(e, level);
+  }
+
+  [[nodiscard]] std::vector<g2o::HyperGraph::IdType> activeVertexIds() const {
+    std::vector<g2o::HyperGraph::IdType> ids;
+    for (const auto& v : optimizer.activeVertices()) ids.push_back(v->id());
+    return ids;
+  }
+
+  g2o::SparseOptimizer optimizer;
+};
+}  // namespace
+
+TEST(General, InitializeOptimizationVariantsAgree) {
+  for (const int level : {0, 1, -1}) {
+    FixedAndFreeVertices data;
+    g2o::HyperGraph::VertexSet vset;
+    for (const auto& id_v : data.optimizer.vertices()) vset.insert(id_v.second);
+    ASSERT_TRUE(data.optimizer.initializeOptimization(vset, level));
+    const auto vertices = data.activeVertexIds();
+    const auto edges = data.optimizer.activeEdges();
+    data.optimizer.computeActiveErrors();
+    const double chi2 = data.optimizer.activeChi2();
+
+    // vertex 4 only has an edge which also has the free vertex 5
+    EXPECT_THAT(vertices, ::testing::ElementsAre(0, 1, 2, 3, 4, 5));
+    EXPECT_EQ(edges.size(), level < 0 ? 10U : 5U);
+    for (const auto& e : edges) EXPECT_FALSE(e->allVerticesFixed());
+
+    ASSERT_TRUE(data.optimizer.initializeOptimization(level));
+    EXPECT_EQ(data.activeVertexIds(), vertices);
+    EXPECT_EQ(data.optimizer.activeEdges(), edges);
+    data.optimizer.computeActiveErrors();
+    EXPECT_DOUBLE_EQ(data.optimizer.activeChi2(), chi2);
+    EXPECT_DOUBLE_EQ(data.optimizer.activeRobustChi2(), chi2);
+
+    // the initial guess is propagated without moving the fixed vertices
+    const auto fixedPose =
+        std::static_pointer_cast<g2o::VertexSE2>(data.optimizer.vertex(1));
+    const g2o::Vector3 estimate = fixedPose->estimate().toVector();
+    data.optimizer.computeInitialGuess();
+    EXPECT_EQ(fixedPose->estimate().toVector(), estimate);
+
+    g2o::HyperGraph::EdgeSet eset;
+    for (const auto& e : data.optimizer.edges()) {
+      auto* edge = static_cast<g2o::OptimizableGraph::Edge*>(e.get());
+      if (level < 0 || edge->level() == level) eset.insert(e);
+    }
+    ASSERT_TRUE(data.optimizer.initializeOptimization(eset));
+    EXPECT_EQ(data.activeVertexIds(), vertices);
+    EXPECT_EQ(data.optimizer.activeEdges(), edges);
+  }
+}
+
+TEST(General, InitializeOptimizationAllFixed) {
+  FixedAndFreeVertices data;
+  data.optimizer.setAlgorithm(
+      g2o::internal::createOptimizerForTests()->solver());
+  for (const auto& id_v : data.optimizer.vertices())
+    static_cast<g2o::OptimizableGraph::Vertex*>(id_v.second.get())
+        ->setFixed(true);
+
+  g2o::HyperGraph::VertexSet vset;
+  for (const auto& id_v : data.optimizer.vertices()) vset.insert(id_v.second);
+  EXPECT_FALSE(data.optimizer.initializeOptimization(vset));
+  EXPECT_FALSE(data.optimizer.initializeOptimization(-1));
+  // the errors are constant and computed once for chi2() of the graph
+  const double chi2 = data.optimizer.chi2();
+  for (const auto& e : data.optimizer.edges())
+    static_cast<g2o::OptimizableGraph::Edge*>(e.get())->computeError();
+  EXPECT_DOUBLE_EQ(data.optimizer.chi2(), chi2);
+
+  EXPECT_TRUE(data.optimizer.activeVertices().empty());
+  EXPECT_TRUE(data.optimizer.activeEdges().empty());
+  data.optimizer.computeInitialGuess();
+  data.optimizer.computeActiveErrors();
+  EXPECT_EQ(data.optimizer.activeChi2(), 0.);
+  EXPECT_EQ(data.optimizer.optimize(1), -1);
 }
 
 TEST(General, GraphAddVertexAndClear) {
