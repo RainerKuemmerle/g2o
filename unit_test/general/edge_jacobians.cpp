@@ -23,6 +23,7 @@
 // LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -31,7 +32,9 @@
 #include "gtest/gtest.h"
 
 #include "g2o/core/auto_differentiation.h"
+#include "g2o/core/base_binary_edge.h"
 #include "g2o/core/base_dynamic_vertex.h"
+#include "g2o/core/base_unary_edge.h"
 #include "g2o/core/base_variable_sized_edge.h"
 #include "g2o/core/block_solver.h"
 #include "g2o/core/eigen_types.h"
@@ -50,6 +53,8 @@ class DynamicVertex
     : public g2o::BaseDynamicVertex<DynamicVertex, g2o::VectorX> {
  public:
   void oplusImpl(const g2o::VectorX::MapType& update) { estimate_ += update; }
+
+ protected:
   bool setDimensionImpl(int newDimension) override {
     estimate_.setZero(newDimension);
     return true;
@@ -155,15 +160,19 @@ class DirectEdge : public g2o::OptimizableGraph::Edge {
   void computeError() override {}
   bool setMeasurementData(const double* /*m*/) override { return false; }
   bool getMeasurementData(double* /*m*/) const override { return false; }
-  int measurementDimension() const override { return 0; }
-  int measurementDimensionAtCompileTime() const override { return 0; }
-  int minimalMeasurementDimension() const override { return 0; }
-  int dimensionAtCompileTime() const override { return 0; }
-  const double* errorData() const override { return nullptr; }
+  [[nodiscard]] int measurementDimension() const override { return 0; }
+  [[nodiscard]] int measurementDimensionAtCompileTime() const override {
+    return 0;
+  }
+  [[nodiscard]] int minimalMeasurementDimension() const override { return 0; }
+  [[nodiscard]] int dimensionAtCompileTime() const override { return 0; }
+  [[nodiscard]] const double* errorData() const override { return nullptr; }
   double* errorData() override { return nullptr; }
-  const double* informationData() const override { return nullptr; }
+  [[nodiscard]] const double* informationData() const override {
+    return nullptr;
+  }
   double* informationData() override { return nullptr; }
-  double chi2() const override { return 0.; }
+  [[nodiscard]] double chi2() const override { return 0.; }
   void mapHessianMemory(double* /*d*/, int /*i*/, int /*j*/,
                         bool /*rowMajor*/) override {}
 };
