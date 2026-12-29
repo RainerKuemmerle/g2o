@@ -54,9 +54,9 @@
 #include "g2o/core/optimization_algorithm_property.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/stuff/string_tools.h"
-#include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_lotsofxy.h"
+#include "g2o/types/slam2d/edge_se2_pointxy.h"
 #include "g2o/types/slam2d/edge_se2_pointxy_offset.h"
 #include "g2o/types/slam2d/edge_se2_prior.h"
 #include "g2o/types/slam2d/parameter_se2_offset.h"
@@ -257,7 +257,7 @@ TEST(General, GraphIndexMapping) {
   e1->setVertex(1, v2);
   ASSERT_TRUE(optimizer->addEdge(e1));
 
-  auto e2 = std::make_shared<g2o::EdgePointXY>();
+  auto e2 = std::make_shared<g2o::EdgeSE2PointXY>();
   e2->setVertex(0, v1);
   e2->setVertex(1, p1);
   ASSERT_TRUE(optimizer->addEdge(e2));
