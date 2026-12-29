@@ -17,6 +17,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `instance()` of `Factory`, `RobustKernelFactory`, `OptimizationAlgorithmFactory` and `HyperGraphActionLibrary` returns a reference. `destroy()` has been removed.
 - g2opy: `map_hessian_memory()` of the edges, `JacobianWorkspace.workspace_for_vertex()`, `Solver.x()` and `Solver.b()` have been removed. They converted a pointer to a single number.
 - The copy operations of `HyperGraph` are deleted.
+- `VertexSCam` does not derive from `VertexSE3` anymore. `EdgeVVGicpSCam` replaces `EdgeVVGicp` for GICP between two cameras.
 - Edges whose vertices are all fixed are not active anymore. `activeChi2()` and the chi2 printed by the optimization do not include them, and `initializeOptimization()` returns `false` if no edge is left.
 - The optimization fails if an edge connects two or more marginalized vertices which are not fixed.
 - The optimization releases the Jacobians of an edge after using them, `jacobian(i)` of the edge is empty afterwards.
@@ -35,6 +36,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `removeVertices()` removes a set of vertices and their edges visiting all the edges only once, g2opy: `remove_vertices()`.
 - g2opy: `save_subset()`. `load()` and `save()` accept any path-like filename.
 - `computeJacobians()` computes the Jacobians of a single edge outside of an optimization, `releaseJacobians()` unmaps them.
+- Classes deriving from `VertexSE2` or `VertexSE3` can override `updateCacheImpl()`, which is called after each change of the estimate.
 - g2opy: `compute_jacobians()`, `create_vertex_edge_lookup()`, `CameraWithOffset` and `HyperGraphAction.ParametersIteration`.
 
 ### Changed
@@ -80,6 +82,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `computeInitialGuess()` used priors which are not active, and `StructureOnlySolver` set as the algorithm of an optimizer used edges which are not active.
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
+- `VertexSCam` did not update its transformations after `pop()` and `setEstimate()`, g2opy: `set_estimate()`.
 - The CHOLMOD solver did not report a failure for an indefinite matrix.
 - g2opy: `SparseOptimizer.update()` only accepted a single number and read invalid memory. It takes an array of the size of the system now.
 - g2opy: Passing a linear solver or a block solver a second time crashed the interpreter. It raises a `ValueError` now.

@@ -29,6 +29,7 @@
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/typed_basic_tests.h"
 
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/factory.h"
 #include "g2o/types/slam3d/edge_pointxyz.h"
 #include "g2o/types/slam3d/edge_se3.h"
@@ -41,6 +42,7 @@
 #include "g2o/types/slam3d/edge_xyz_prior.h"
 #include "g2o/types/slam3d/parameter_camera.h"
 #include "g2o/types/slam3d/parameter_se3_offset.h"
+#include "g2o/types/slam3d/vertex_se3.h"
 
 G2O_USE_TYPE_GROUP(slam3d);  // NOLINT
 
@@ -58,3 +60,24 @@ using Slam3DIoTypes = ::testing::Types<
     std::tuple<g2o::EdgeSE3XYZPrior, g2o::ParameterSE3Offset> >;
 INSTANTIATE_TYPED_TEST_SUITE_P(Slam3D, FixedSizeEdgeBasicTests, Slam3DIoTypes,
                                g2o::internal::DefaultTypeNames);
+
+namespace {
+class CountingVertexSE3 : public g2o::VertexSE3 {
+ public:
+  int updates = 0;
+  void updateCacheImpl() override { ++updates; }
+};
+}  // namespace
+
+TEST(Slam3D, UpdateCacheImpl) {
+  CountingVertexSE3 vertex;
+  g2o::VertexSE3& base = vertex;
+  base.setEstimate(g2o::Isometry3::Identity());
+  EXPECT_EQ(vertex.updates, 1);
+  vertex.push();
+  g2o::VectorX update = g2o::VectorX::Zero(vertex.dimension());
+  vertex.oplus(g2o::VectorX::MapType(update.data(), update.size()));
+  EXPECT_EQ(vertex.updates, 2);
+  vertex.pop();
+  EXPECT_EQ(vertex.updates, 3);
+}

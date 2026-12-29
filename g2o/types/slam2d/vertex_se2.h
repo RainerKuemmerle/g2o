@@ -48,6 +48,10 @@ class G2O_TYPES_SLAM2D_API VertexSE2 : public BaseVertex<VertexSE2, 3, SE2> {
   VertexSE2() = default;
 
   void oplusImpl(const VectorX::MapType& update);
+
+  //! called by updateCache(), i.e., after oplus(), pop() and setEstimate().
+  //! Override it to refresh values computed from the estimate.
+  virtual void updateCacheImpl() {}
 };
 
 #ifdef G2O_HAVE_OPENGL

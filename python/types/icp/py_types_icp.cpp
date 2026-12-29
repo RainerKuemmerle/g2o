@@ -55,7 +55,7 @@ void declareTypesICP(detail::Registry& registry) {
              }
              const VectorX::MapType updateMap(
                  const_cast<double*>(update.data()), update.size());
-             v.oplusImpl(updateMap);
+             v.oplus(updateMap);
            })
 
       .def_static("transform_w2f", &VertexSCam::transformW2F, "m"_a, "trans"_a,
@@ -110,6 +110,11 @@ void declareTypesICP(detail::Registry& registry) {
       .def_rw("dRdz", &VertexSCam::dRdz);
 
   registry.registerEdgeFixed<EdgeXyzVsc>("EdgeXyzVsc");
+
+  registry.registerEdgeFixed<EdgeVVGicpSCam>("EdgeVVGicpSCam")
+      .def_rw("pl_pl", &EdgeVVGicpSCam::pl_pl)
+      .def_rw("cov0", &EdgeVVGicpSCam::cov0)
+      .def_rw("cov1", &EdgeVVGicpSCam::cov1);
 }
 
 }  // namespace g2o

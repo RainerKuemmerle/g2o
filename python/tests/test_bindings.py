@@ -106,6 +106,19 @@ class TestOplusSize:
         with pytest.raises(ValueError, match="expected 6"):
             v.oplus_impl(np.zeros(3))
 
+    @pytest.mark.parametrize("method", ["oplus", "oplus_impl"])
+    def test_scam_transforms_follow_the_estimate(self, method):
+        g2o.VertexSCam.set_cam(500, 500, 320, 240, 0.075)
+        v = g2o.VertexSCam()
+        v.set_estimate(g2o.Isometry3d(np.eye(3), np.array([0.0, 0.0, -1.0])))
+        assert np.allclose(v.w2n[:, 3], [0, 0, 1])
+        v.push()
+        getattr(v, method)(np.array([0.5, 0, 0, 0, 0, 0]))
+        assert np.allclose(v.w2n[:, 3], [-0.5, 0, 1])
+        assert np.allclose(v.map_point(np.array([0.5, 0, 1.0]))[:2], [320, 240])
+        v.pop()
+        assert np.allclose(v.w2n[:, 3], [0, 0, 1])
+
 
 class TestNotFiniteMarginals:
     @pytest.mark.parametrize("linear_solver", ["EigenSE2", "BlockCholeskySE2"])

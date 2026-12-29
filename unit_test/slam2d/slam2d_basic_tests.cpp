@@ -29,6 +29,7 @@
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/typed_basic_tests.h"  // IWYU pragma: keep
 
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/factory.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_offset.h"
@@ -40,6 +41,8 @@
 #include "g2o/types/slam2d/edge_se2_twopointsxy.h"
 #include "g2o/types/slam2d/edge_xy_prior.h"
 #include "g2o/types/slam2d/parameter_se2_offset.h"
+#include "g2o/types/slam2d/se2.h"
+#include "g2o/types/slam2d/vertex_se2.h"
 
 G2O_USE_TYPE_GROUP(slam2d);  // NOLINT
 
@@ -55,3 +58,24 @@ using Slam2DIoTypes = ::testing::Types<
     std::tuple<g2o::EdgeSE2PointXYOffset, g2o::ParameterSE2Offset> >;
 INSTANTIATE_TYPED_TEST_SUITE_P(Slam2D, FixedSizeEdgeBasicTests, Slam2DIoTypes,
                                g2o::internal::DefaultTypeNames);
+
+namespace {
+class CountingVertexSE2 : public g2o::VertexSE2 {
+ public:
+  int updates = 0;
+  void updateCacheImpl() override { ++updates; }
+};
+}  // namespace
+
+TEST(Slam2D, UpdateCacheImpl) {
+  CountingVertexSE2 vertex;
+  g2o::VertexSE2& base = vertex;
+  base.setEstimate(g2o::SE2());
+  EXPECT_EQ(vertex.updates, 1);
+  vertex.push();
+  g2o::VectorX update = g2o::VectorX::Zero(vertex.dimension());
+  vertex.oplus(g2o::VectorX::MapType(update.data(), update.size()));
+  EXPECT_EQ(vertex.updates, 2);
+  vertex.pop();
+  EXPECT_EQ(vertex.updates, 3);
+}
