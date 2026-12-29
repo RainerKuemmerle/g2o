@@ -20,8 +20,10 @@ inline void declareParameterContainer(py::module_& m) {
       .def(py::init<>())
       .def("add_parameter", &ParameterContainer::addParameter, "parameter"_a,
            py::keep_alive<1, 2>())
-      .def("get_parameter", &ParameterContainer::getParameter, "id"_a)
-      .def("detach_parameter", &ParameterContainer::detachParameter, "id"_a)
+      .def("get_parameter", &ParameterContainer::getParameter, "id"_a,
+           py::sig("def get_parameter(self, id: int) -> Parameter | None"))
+      .def("detach_parameter", &ParameterContainer::detachParameter, "id"_a,
+           py::sig("def detach_parameter(self, id: int) -> Parameter | None"))
       .def("clear", [](ParameterContainer& self) { self.clear(); })
       .def("size", [](const ParameterContainer& self) { return self.size(); })
       .def("__len__", [](const ParameterContainer& self) {
