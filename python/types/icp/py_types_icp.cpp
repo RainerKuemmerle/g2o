@@ -1,5 +1,7 @@
 #include "py_types_icp.h"
 
+#include <string>
+
 #include "detail/registry.h"
 #include "g2opy.h"
 
@@ -45,6 +47,12 @@ void declareTypesICP(detail::Registry& registry) {
   registry.registerVertex<VertexSCam>("VertexSCam")
       .def("oplus_impl",
            [](VertexSCam& v, const VectorX& update) {
+             if (update.size() != v.dimension()) {
+               const std::string msg =
+                   "update has size " + std::to_string(update.size()) +
+                   ", expected " + std::to_string(v.dimension());
+               throw py::value_error(msg.c_str());
+             }
              const VectorX::MapType updateMap(
                  const_cast<double*>(update.data()), update.size());
              v.oplusImpl(updateMap);

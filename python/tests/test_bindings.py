@@ -73,6 +73,40 @@ class TestUpdate:
             optimizer.update(1.0)
 
 
+class TestOplusSize:
+    """The size of the update has to match the dimension of the vertex."""
+
+    @pytest.mark.parametrize("size", [0, 1, 2, 4])
+    def test_wrong_size(self, size):
+        v = g2o.VertexSE2()
+        v.set_estimate(g2o.SE2(1, 2, 0))
+        with pytest.raises(ValueError, match="expected 3"):
+            v.oplus(np.zeros(size))
+        assert np.array_equal(v.estimate().to_vector(), [1, 2, 0])
+
+    def test_dynamic_vertex_defined_in_python(self):
+        updates = []
+
+        class Vertex(g2o.VectorXVertex):
+            def oplus_impl(self, update):
+                updates.append(np.array(update))
+
+        v = Vertex()
+        with pytest.raises(ValueError):
+            v.oplus(np.zeros(2))  # no dimension yet
+        v.set_dimension(2)
+        with pytest.raises(ValueError, match="expected 2"):
+            v.oplus(np.zeros(3))
+        assert not updates
+        v.oplus(np.array([1.0, 2.0]))
+        assert np.array_equal(updates, [[1.0, 2.0]])
+
+    def test_scam_oplus_impl(self):
+        v = g2o.VertexSCam()
+        with pytest.raises(ValueError, match="expected 6"):
+            v.oplus_impl(np.zeros(3))
+
+
 class TestNotFiniteMarginals:
     @pytest.mark.parametrize("linear_solver", ["EigenSE2", "BlockCholeskySE2"])
     def test_failure(self, linear_solver):
