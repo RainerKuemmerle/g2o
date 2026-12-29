@@ -171,8 +171,6 @@ void declareOptimizableGraph(py::module_& m) {
            "to"_a)  // (const OptimizableGraph::VertexSet&,
                     // OptimizableGraph::VertexSet&) -> double
       .def("initial_estimate", &CLS::Edge::initialEstimate, "from_"_a, "to"_a)
-      .def("map_hessian_memory", &CLS::Edge::mapHessianMemory, "d"_a, "i"_a,
-           "j"_a, "row_mayor"_a)
 
       .def("level", &CLS::Edge::level)  // -> int
       .def("set_level", &CLS::Edge::setLevel,
