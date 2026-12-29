@@ -318,8 +318,7 @@ bool SparseOptimizerIncremental::updateInitialization(
   }
   for (const auto& it : eset) {
     auto* e = static_cast<OptimizableGraph::Edge*>(it.get());
-    e->linearizeOplus(jacobianWorkspace());
-    e->constructQuadraticForm();
+    e->linearizeAndConstructQuadraticForm(jacobianWorkspace());
   }
 
   // restore the original data for the vertex

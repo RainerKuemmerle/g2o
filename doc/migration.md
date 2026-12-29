@@ -230,6 +230,23 @@ class EdgePointOnCircle
 };
 ```
 
+### Jacobians of an edge
+
+The optimization computes the Jacobians in a workspace shared between the edges and releases them afterwards. To read the Jacobians of an edge, compute them into a workspace owned by the edge:
+
+```cpp
+edge->computeJacobians();
+const g2o::MatrixX jacobian = edge->jacobian(0);
+```
+
+An analytic `linearizeOplus()` writes to the memory of a workspace, i.e., do not call it directly but use `computeJacobians()`.
+
+### Building the linear system
+
+The optimization makes one call per edge, `linearizeAndConstructQuadraticForm()`, which computes the Jacobians by `linearizeOplus()`, updates the Hessian and releases the Jacobians. Code which linearizes edges itself can call it instead of `linearizeOplus(workspace)` and `constructQuadraticForm()`.
+
+`BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)`, `constructQuadraticForm()` and `releaseJacobians()` as `final`. To extend what happens for an edge, override `linearizeAndConstructQuadraticForm()` and call the implementation of the base class. Edges deriving directly from `OptimizableGraph::Edge` do not have to be changed.
+
 ### Parameters and caches
 
 An edge does not have a member for its parameter anymore. It is stored in `parameters_`, and the cache is a `std::shared_ptr`:

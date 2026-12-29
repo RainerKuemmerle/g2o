@@ -75,11 +75,29 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
 
   BaseVariableSizedEdge() : BaseEdge<D, E>() {}
 
-  void linearizeOplus(JacobianWorkspace& jacobianWorkspace) override;
+  /**
+   * Map the Jacobians to the memory of the workspace and call
+   * linearizeOplus(). The mapping persists, the workspace has to outlive any
+   * access to the Jacobians.
+   */
+  void linearizeOplus(JacobianWorkspace& jacobianWorkspace) final;
+  void releaseJacobians() final;
+  void linearizeAndConstructQuadraticForm(
+      JacobianWorkspace& jacobianWorkspace) override;
+
+  /**
+   * Map the Jacobians to a workspace owned by the edge, unless they are already
+   * mapped with matching dimensions.
+   * @return false if a vertex or the dimension of the edge is not set
+   */
+  bool ensureJacobiansMapped();
 
   /**
    * Linearize the oplus operator in the vertex, and stores
    * the result in temporary variable vector _jacobianOplus
+   *
+   * Overrides writing to the Jacobians directly have to be called via
+   * computeJacobians() or linearizeOplus(JacobianWorkspace&).
    */
   virtual void linearizeOplus();
 
@@ -87,15 +105,17 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
 
   [[nodiscard]] bool allVerticesFixed() const override;
 
-  void constructQuadraticForm() override;
+  void constructQuadraticForm() final;
 
   void mapHessianMemory(double* d, int i, int j, bool rowMajor) override;
 
   using BaseEdge<D, E>::computeError;
 
+  //! copy of the Jacobian of the i-th vertex, empty if not computed
   [[nodiscard]] MatrixX jacobian(int i) const { return jacobianOplus_.at(i); }
 
   void setJacobian(int i, const Eigen::Ref<MatrixX>& jacobian) {
+    JacobianType& target = jacobianOplus_.at(i);  // checks the index
     OptimizableGraph::Vertex* vi = vertexRaw(i);
     if (jacobian.rows() != dimension_ || jacobian.cols() != vi->dimension()) {
       std::stringstream ex_reason;
@@ -104,7 +124,9 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
                 << jacobian.cols();
       throw std::runtime_error(ex_reason.str());
     }
-    jacobianOplus_.at(i) = jacobian;
+    if (!ensureJacobiansMapped())
+      throw std::runtime_error("Jacobian of an incomplete edge");
+    target = jacobian;
   }
 
  protected:
@@ -120,6 +142,8 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
 
   void computeQuadraticForm(const InformationType& omega,
                             const ErrorVector& weightedError);
+
+  void mapJacobians(JacobianWorkspace& jacobianWorkspace);
 
   [[nodiscard]] OptimizableGraph::Vertex* vertexRaw(size_t n) const {
     assert(n < vertices_.size() && "Index out of bounds");
@@ -147,6 +171,13 @@ void BaseVariableSizedEdge<D, E>::constructQuadraticForm() {
 template <int D, typename E>
 void BaseVariableSizedEdge<D, E>::linearizeOplus(
     JacobianWorkspace& jacobianWorkspace) {
+  mapJacobians(jacobianWorkspace);
+  linearizeOplus();
+}
+
+template <int D, typename E>
+void BaseVariableSizedEdge<D, E>::mapJacobians(
+    JacobianWorkspace& jacobianWorkspace) {
   for (size_t i = 0; i < vertices_.size(); ++i) {
     OptimizableGraph::Vertex* v = vertexRaw(i);
     assert(v->dimension() >= 0);
@@ -154,11 +185,43 @@ void BaseVariableSizedEdge<D, E>::linearizeOplus(
         JacobianType(jacobianWorkspace.workspaceForVertex(i),
                      D < 0 ? dimension_ : D, v->dimension());
   }
+}
+
+template <int D, typename E>
+void BaseVariableSizedEdge<D, E>::linearizeAndConstructQuadraticForm(
+    JacobianWorkspace& jacobianWorkspace) {
+  const internal::ScopeExit release(
+      [this] { BaseVariableSizedEdge::releaseJacobians(); });
+  mapJacobians(jacobianWorkspace);
   linearizeOplus();
+  BaseVariableSizedEdge::constructQuadraticForm();  // no virtual call
+}
+
+template <int D, typename E>
+void BaseVariableSizedEdge<D, E>::releaseJacobians() {
+  for (auto& jacobian : jacobianOplus_)
+    new (&jacobian) JacobianType(nullptr, 0, 0);
+}
+
+template <int D, typename E>
+bool BaseVariableSizedEdge<D, E>::ensureJacobiansMapped() {
+  bool match = true;
+  for (size_t i = 0; match && i < vertices_.size(); ++i) {
+    const OptimizableGraph::Vertex* v = vertexRaw(i);
+    match = v && jacobianOplus_[i].data() &&
+            jacobianOplus_[i].rows() == (D < 0 ? dimension_ : D) &&
+            jacobianOplus_[i].cols() == v->dimension();
+  }
+  if (match) return true;
+  JacobianWorkspace* workspace = this->prepareOwnJacobianWorkspace();
+  if (!workspace) return false;
+  mapJacobians(*workspace);
+  return true;
 }
 
 template <int D, typename E>
 void BaseVariableSizedEdge<D, E>::linearizeOplus() {
+  if (!ensureJacobiansMapped()) return;
   constexpr double kDelta = cst(1e-9);
   constexpr double kScalar = 1 / (2 * kDelta);
   ErrorVector errorBak;

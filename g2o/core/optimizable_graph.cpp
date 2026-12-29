@@ -156,6 +156,35 @@ VectorX::MapType OptimizableGraph::Vertex::bMap() const {
   return VectorX::MapType(bData(), dim);
 }
 
+void OptimizableGraph::Edge::linearizeAndConstructQuadraticForm(
+    JacobianWorkspace& jacobianWorkspace) {
+  const internal::ScopeExit release([this] { releaseJacobians(); });
+  linearizeOplus(jacobianWorkspace);
+  constructQuadraticForm();
+}
+
+void OptimizableGraph::Edge::computeJacobians() {
+  releaseJacobians();
+  JacobianWorkspace* workspace = prepareOwnJacobianWorkspace();
+  if (workspace) linearizeOplus(*workspace);
+}
+
+JacobianWorkspace* OptimizableGraph::Edge::prepareOwnJacobianWorkspace() {
+  if (dimension_ <= 0 || vertices_.empty()) return nullptr;
+  int maxDimension = 1;  // a dynamic vertex may have dimension zero
+  for (const auto& it : vertices_) {
+    const auto* v = static_cast<const Vertex*>(it.get());
+    if (!v) return nullptr;
+    maxDimension = std::max(maxDimension, v->dimension() * dimension_);
+  }
+  if (!ownJacobianWorkspace_)
+    ownJacobianWorkspace_ = std::make_unique<JacobianWorkspace>();
+  ownJacobianWorkspace_->updateSize(static_cast<int>(vertices_.size()),
+                                    maxDimension, true);
+  if (!ownJacobianWorkspace_->allocate()) return nullptr;
+  return ownJacobianWorkspace_.get();
+}
+
 bool OptimizableGraph::Edge::setParameterId(int argNum, IdType paramId) {
   if (static_cast<int>(parameters_.size()) <= argNum) return false;
   if (argNum < 0) return false;

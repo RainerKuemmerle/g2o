@@ -31,6 +31,7 @@
 #include <cassert>
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -234,7 +235,23 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   bool allVerticesFixedNs(std::index_sequence<Ints...>) const;
   [[nodiscard]] bool allVerticesFixed() const override;
 
-  void linearizeOplus(JacobianWorkspace& jacobianWorkspace) override;
+  /**
+   * Map the Jacobians to the memory of the workspace and call
+   * linearizeOplus(). The mapping persists, the workspace has to outlive any
+   * access to the Jacobians.
+   */
+  void linearizeOplus(JacobianWorkspace& jacobianWorkspace) final;
+  void releaseJacobians() final;
+  void linearizeAndConstructQuadraticForm(
+      JacobianWorkspace& jacobianWorkspace) override;
+
+  /**
+   * Map the Jacobians to a workspace owned by the edge, unless they are already
+   * mapped with matching dimensions.
+   * @return false if a vertex or the dimension of the edge is not set
+   */
+  bool ensureJacobiansMapped();
+
   template <std::size_t... Ints>
   void linearizeOplus_allocate(JacobianWorkspace& jacobianWorkspace,
                                std::index_sequence<Ints...>);
@@ -242,6 +259,9 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   /**
    * Linearizes the oplus operator in the vertex, and stores
    * the result in temporary variables _jacobianOplus
+   *
+   * Overrides writing to the Jacobians directly have to be called via
+   * computeJacobians() or linearizeOplus(JacobianWorkspace&).
    */
   virtual void linearizeOplus();
   template <std::size_t... Ints>
@@ -266,13 +286,17 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
     return std::get<N>(jacobianOplus_);
   }
 
+  //! copy of the Jacobian of the i-th vertex, empty if not computed
   [[nodiscard]] MatrixX jacobian(int i) const {
     MatrixX result;
-    tuple_get_i(result, jacobianOplus_, i);
+    if (std::get<0>(jacobianOplus_).data())
+      tuple_get_i(result, jacobianOplus_, i);
     return result;
   }
 
   void setJacobian(int i, const Eigen::Ref<MatrixX>& jacobian) {
+    if (!ensureJacobiansMapped())
+      throw std::runtime_error("Jacobian of an incomplete edge");
     tuple_set_i(jacobian, jacobianOplus_, i);
   }
 
@@ -280,7 +304,7 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
    * computes the (block) elements of the Hessian matrix of the linearized least
    * squares.
    */
-  void constructQuadraticForm() override;
+  void constructQuadraticForm() final;
   template <std::size_t... Ints>
   void constructQuadraticFormNs(const InformationType& omega,
                                 const ErrorVector& weightedError,
@@ -314,6 +338,12 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   using BaseEdge<D, E>::error_;
   using BaseEdge<D, E>::vertices_;
   using BaseEdge<D, E>::dimension_;
+
+  //! true if all Jacobians are mapped with the current dimensions
+  template <std::size_t... Ints>
+  [[nodiscard]] bool jacobiansMatch(std::index_sequence<Ints...>) const;
+  template <std::size_t... Ints>
+  void unmapJacobians(std::index_sequence<Ints...>);
 
   HessianRowMajorStorage hessianRowMajor_;
   HessianTuple hessianTuple_;
@@ -445,6 +475,55 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus(
 }
 
 template <int D, typename E, typename... VertexTypes>
+void BaseFixedSizedEdge<D, E, VertexTypes...>::
+    linearizeAndConstructQuadraticForm(JacobianWorkspace& jacobianWorkspace) {
+  const internal::ScopeExit release(
+      [this] { unmapJacobians(std::make_index_sequence<kNrOfVertices>()); });
+  linearizeOplus_allocate(jacobianWorkspace,
+                          std::make_index_sequence<kNrOfVertices>());
+  linearizeOplus();
+  BaseFixedSizedEdge::constructQuadraticForm();  // no virtual call
+}
+
+template <int D, typename E, typename... VertexTypes>
+void BaseFixedSizedEdge<D, E, VertexTypes...>::releaseJacobians() {
+  unmapJacobians(std::make_index_sequence<kNrOfVertices>());
+}
+
+template <int D, typename E, typename... VertexTypes>
+template <std::size_t... Ints>
+void BaseFixedSizedEdge<D, E, VertexTypes...>::unmapJacobians(
+    std::index_sequence<Ints...>) {
+  (new (&std::get<Ints>(jacobianOplus_))
+       JacobianType<D, VertexTypes::kDimension>(
+           nullptr, D < 0 ? 0 : D,
+           VertexTypes::kDimension < 0 ? 0 : VertexTypes::kDimension),
+   ...);
+}
+
+template <int D, typename E, typename... VertexTypes>
+template <std::size_t... Ints>
+bool BaseFixedSizedEdge<D, E, VertexTypes...>::jacobiansMatch(
+    std::index_sequence<Ints...>) const {
+  return (... &&
+          (vertexXnRaw<Ints>() != nullptr &&
+           std::get<Ints>(jacobianOplus_).data() != nullptr &&
+           std::get<Ints>(jacobianOplus_).rows() == (D < 0 ? dimension_ : D) &&
+           std::get<Ints>(jacobianOplus_).cols() ==
+               vertexXnRaw<Ints>()->dimension()));
+}
+
+template <int D, typename E, typename... VertexTypes>
+bool BaseFixedSizedEdge<D, E, VertexTypes...>::ensureJacobiansMapped() {
+  if (jacobiansMatch(std::make_index_sequence<kNrOfVertices>())) return true;
+  JacobianWorkspace* workspace = this->prepareOwnJacobianWorkspace();
+  if (!workspace) return false;
+  linearizeOplus_allocate(*workspace,
+                          std::make_index_sequence<kNrOfVertices>());
+  return true;
+}
+
+template <int D, typename E, typename... VertexTypes>
 template <std::size_t... Ints>
 void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus_allocate(
     JacobianWorkspace& jacobianWorkspace, std::index_sequence<Ints...>) {
@@ -507,7 +586,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusNs(
 
 template <int D, typename E, typename... VertexTypes>
 void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus() {
-  if (allVerticesFixed()) return;
+  if (!ensureJacobiansMapped() || allVerticesFixed()) return;
   ErrorVector errorBeforeNumeric = error_;
   linearizeOplusNs(std::make_index_sequence<kNrOfVertices>());
   error_ = errorBeforeNumeric;

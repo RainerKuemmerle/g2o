@@ -8,6 +8,7 @@ add_executable(unittest_general
   block_solver_tests.cpp
   clear_and_redo.cpp
   base_fixed_sized_edge.cpp
+  edge_jacobians.cpp
   robust_kernel_tests.cpp
   sparse_block_matrix.cpp
   type_traits_tests.cpp

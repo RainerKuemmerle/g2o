@@ -47,6 +47,9 @@ class OptimizableGraph;
  * for computing the Jacobian of the error functions.
  * Before calling linearizeOplus on an edge, the workspace needs to be allocated
  * by calling allocate().
+ * The workspace of the graph is shared between the edges, the Jacobians of an
+ * edge are only valid until the next edge is linearized. To compute the
+ * Jacobians of a single edge use OptimizableGraph::Edge::computeJacobians().
  *
  * By default, the sizes are updated incrementally with each call. If the reset
  * flag is set to true, the counts are set back to

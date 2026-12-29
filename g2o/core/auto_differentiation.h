@@ -262,6 +262,7 @@ class AutoDifferentiation {
   static void linearize(Edge* that) {
     static_assert(Edge::kDimension > 0,
                   "Dynamically sized edges are not supported");
+    if (!that->ensureJacobiansMapped()) return;
     linearizeOplusNs(that, std::make_index_sequence<Edge::kNrOfVertices>());
   }
 

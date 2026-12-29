@@ -35,6 +35,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "Eigen/Core"
@@ -531,6 +532,35 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
      */
     virtual void linearizeOplus(JacobianWorkspace& jacobianWorkspace) = 0;
 
+    /**
+     * Linearize the edge in the given workspace, add its contribution to the
+     * quadratic form and release the Jacobians, also on exceptions. The
+     * optimization calls this once per edge. The default calls
+     * linearizeOplus(JacobianWorkspace&), constructQuadraticForm() and
+     * releaseJacobians(). BaseFixedSizedEdge and BaseVariableSizedEdge need
+     * only one further virtual call, linearizeOplus().
+     */
+    virtual void linearizeAndConstructQuadraticForm(
+        JacobianWorkspace& jacobianWorkspace);
+
+    /**
+     * Compute the Jacobians of this edge outside of an optimization. They are
+     * stored in a workspace owned by the edge, which is allocated on the first
+     * call. Read them afterwards, e.g., by jacobian(i) of the edge. As during
+     * the optimization, caches and parameters have to be up to date.
+     * Does nothing if a vertex or the dimension of the edge is not set.
+     * Not thread-safe for edges sharing a vertex if computed numerically
+     * while optimizing.
+     */
+    void computeJacobians();
+
+    /**
+     * Unmap the Jacobians, afterwards jacobian(i) of the edge is empty.
+     * linearizeAndConstructQuadraticForm() does this as well, since the
+     * workspace used there is shared between the edges.
+     */
+    virtual void releaseJacobians() {}
+
     /** set the estimate of the to vertex, based on the estimate of the from
      * vertices in the edge.
      */
@@ -601,8 +631,19 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     bool resolveParameters(const OptimizableGraph& graph);
     virtual bool resolveCaches();
 
+    /**
+     * Allocate the workspace owned by the edge for the current dimensions of
+     * the edge and its vertices. The content is set to zero.
+     * @return nullptr if a vertex or the dimension of the edge is not set
+     */
+    JacobianWorkspace* prepareOwnJacobianWorkspace();
+
     ParameterVector parameters_;
     std::vector<IdType> parameterIds_;
+
+   private:
+    //! only allocated if Jacobians are computed outside of an optimization
+    std::unique_ptr<JacobianWorkspace> ownJacobianWorkspace_;
   };
 
   //! returns the vertex number <i>id</i> appropriately casted
@@ -837,6 +878,21 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
 /**
   @}
  */
+
+namespace internal {
+//! call a function when leaving the scope, also on exceptions
+template <typename F>
+class ScopeExit {
+ public:
+  explicit ScopeExit(F f) : f_(std::move(f)) {}
+  ~ScopeExit() { f_(); }
+  ScopeExit(const ScopeExit&) = delete;
+  ScopeExit& operator=(const ScopeExit&) = delete;
+
+ private:
+  F f_;
+};
+}  // namespace internal
 
 }  // namespace g2o
 

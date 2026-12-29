@@ -170,6 +170,10 @@ struct MyEdge : public g2o::BaseEdge<ErrorDim, ErrorType> {
 ```
 
 
+## Jacobians outside of an optimization
+
+`computeJacobians()` computes the Jacobians of a single edge into a workspace owned by the edge, read them with `jacobian(i)`. This works for automatic, numeric, and analytic Jacobians.
+
 ## Performance Optimization
 
 ### Benchmarks (typical 2-vertex binary edge, Intel x86-64)
