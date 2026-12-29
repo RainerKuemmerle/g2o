@@ -438,34 +438,14 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
   DInvSchur_->diagonal().resize(landmarkIdx);
   Hpl_->fillSparseBlockMatrixCCS(*HplCCS_);
 
-  HyperGraph::VertexIDEdges vertex_id_to_edges =
-      optimizer_->createVertexEdgeLookup();
-  for (OptimizableGraph::Vertex* v : optimizer_->indexMapping()) {
-    if (!v->marginalized()) continue;
-    auto vedges_it = vertex_id_to_edges.lookup(v->id());
-    if (!vedges_it.second) {
-      G2O_CRITICAL("Vertex ID {} not found in vertex to edges lookup", v->id());
-      continue;
-    }
-    const std::vector<std::shared_ptr<HyperGraph::Edge>>& vedges =
-        vedges_it.first->second;
-    for (const auto& e1 : vedges) {
-      if (e1->numUndefinedVertices()) continue;
-      for (const auto& e1v : e1->vertices()) {
-        const auto* v1 = static_cast<OptimizableGraph::Vertex*>(e1v.get());
-        if (v1->hessianIndex() == -1 || v1 == v) continue;
-        for (const auto& e2 : vedges) {
-          if (e2->numUndefinedVertices()) continue;
-          for (const auto& e2v : e2->vertices()) {
-            const auto* v2 = static_cast<OptimizableGraph::Vertex*>(e2v.get());
-            if (v2->hessianIndex() == -1 || v2 == v) continue;
-            int i1 = v1->hessianIndex();
-            int i2 = v2->hessianIndex();
-            if (i1 > i2) continue;
-            schurMatrixLookup->addBlock(i1, i2);
-          }
-        }
-      }
+  // The poses observing a landmark are the rows of its column in Hpl, which
+  // only has the blocks of the active edges. Eliminating the landmark connects
+  // all of them. The rows are sorted, i.e., we fill the upper triangle.
+  for (const auto& landmarkColumn : HplCCS_->blockCols()) {
+    for (auto it1 = landmarkColumn.begin(); it1 != landmarkColumn.end();
+         ++it1) {
+      for (auto it2 = it1; it2 != landmarkColumn.end(); ++it2)
+        schurMatrixLookup->addBlock(it1->row, it2->row);
     }
   }
 

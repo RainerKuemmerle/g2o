@@ -24,6 +24,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -31,6 +32,8 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include "g2o/core/base_fixed_sized_edge.h"
+#include "g2o/core/batch_stats.h"
 #include "g2o/core/block_solver.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/optimization_algorithm_dogleg.h"
@@ -112,6 +115,114 @@ class PosesAndLandmarks {
   std::vector<std::shared_ptr<g2o::VertexPointXY>> landmarks;
 };
 
+/**
+ * The landmark as observed by the middle of two poses. The measurement is a
+ * scalar, as MSVC fails to link if BaseEdge<2, Vector2>, which is exported by
+ * the types of slam2d, is also instantiated by another file of the test.
+ */
+class EdgeTwoPosesPoint
+    : public g2o::BaseFixedSizedEdge<2, double, g2o::VertexSE2, g2o::VertexSE2,
+                                     g2o::VertexPointXY> {
+ public:
+  void computeError() override {
+    const g2o::Vector2 center =
+        0.5 * (vertexXnRaw<0>()->estimate().translation() +
+               vertexXnRaw<1>()->estimate().translation());
+    error_ =
+        vertexXnRaw<2>()->estimate() - center - g2o::Vector2(0.2, measurement_);
+  }
+};
+
+//! gives access to the pattern of the reduced system
+class InspectableBlockSolver : public g2o::BlockSolverX {
+ public:
+  using g2o::BlockSolverX::BlockSolverX;
+  [[nodiscard]] std::size_t reducedBlocks() const {
+    return Hschur_->nonZeroBlocks();
+  }
+};
+
+/**
+ * A chain of poses observing landmarks, each pose sees only a few of them. The
+ * first pose is fixed. Optionally edges on level 1 connect poses and landmarks
+ * which are not connected otherwise.
+ */
+struct ChainWithOutliers {
+  static constexpr int kPoses = 8;
+  static constexpr int kPoints = 7;
+
+  explicit ChainWithOutliers(bool withOutliers) {
+    for (int i = 0; i < kPoses; ++i) {
+      auto pose = std::make_shared<g2o::VertexSE2>();
+      pose->setId(i);
+      pose->setFixed(i == 0);
+      pose->setEstimate(g2o::SE2(i + (0.1 * (i % 3)), 0.05 * i, 0.02 * i));
+      optimizer.addVertex(pose);
+      poses.push_back(pose);
+      if (i == 0) continue;
+      auto odometry = std::make_shared<g2o::EdgeSE2>();
+      odometry->setVertex(0, poses[i - 1]);
+      odometry->setVertex(1, pose);
+      odometry->setMeasurement(g2o::SE2(1, 0, 0));
+      optimizer.addEdge(odometry);
+    }
+    for (int j = 0; j < kPoints; ++j) {
+      auto point = std::make_shared<g2o::VertexPointXY>();
+      point->setId(kPoses + j);
+      point->setMarginalized(true);
+      point->setEstimate(g2o::Vector2(j + 0.4, 1.2));
+      optimizer.addVertex(point);
+      points.push_back(point);
+    }
+    // point j is observed by pose j and j + 1
+    for (int j = 0; j < kPoints; ++j) {
+      observe(j, j, 0);
+      observe(j + 1, j, 0);
+    }
+    // a point only observed by the fixed pose
+    auto point = std::make_shared<g2o::VertexPointXY>();
+    point->setId(kPoses + kPoints);
+    point->setMarginalized(true);
+    optimizer.addVertex(point);
+    points.push_back(point);
+    observe(0, kPoints, 0);
+    // edges with three vertices, the second one has a fixed vertex
+    observeFromTwo(2, 5, 3, 0);
+    observeFromTwo(0, 6, 5, 0);
+
+    if (!withOutliers) return;
+    for (int i = 0; i < kPoses; ++i) {
+      observe(i, (i + 3) % kPoints, 1);
+      observe(i, kPoints, 1);
+    }
+    observeFromTwo(1, 7, 0, 1);
+  }
+
+  void observe(int pose, int point, int level) {
+    auto e = std::make_shared<g2o::EdgeSE2PointXY>();
+    e->setVertex(0, poses[pose]);
+    e->setVertex(1, points[point]);
+    e->setMeasurement(g2o::Vector2(point - pose + 0.3, 1.));
+    e->setLevel(level);
+    optimizer.addEdge(e);
+  }
+
+  void observeFromTwo(int pose1, int pose2, int point, int level) {
+    auto e = std::make_shared<EdgeTwoPosesPoint>();
+    e->setVertex(0, poses[pose1]);
+    e->setVertex(1, poses[pose2]);
+    e->setVertex(2, points[point]);
+    e->setMeasurement(1.1);
+    e->setInformation(g2o::Matrix2::Identity());
+    e->setLevel(level);
+    optimizer.addEdge(e);
+  }
+
+  g2o::SparseOptimizer optimizer;
+  std::vector<std::shared_ptr<g2o::VertexSE2>> poses;
+  std::vector<std::shared_ptr<g2o::VertexPointXY>> points;
+};
+
 }  // namespace
 
 // The system does not depend on the damping nor on using the Schur complement
@@ -180,6 +291,45 @@ TEST(BlockSolver, DoglegWithSchurComplement) {
   }
   EXPECT_EQ(iterations[0], iterations[1]);
   EXPECT_NEAR(chi2[0], chi2[1], 1e-9);
+}
+
+// the edges which are not active must not add blocks to the reduced system
+TEST(BlockSolver, SchurComplementIgnoresInactiveEdges) {
+  std::vector<std::size_t> blocks;
+  std::vector<std::size_t> choleskyNNZ;
+  std::vector<std::vector<g2o::Vector2>> points;
+  std::vector<std::vector<g2o::Vector3>> poses;
+  for (const bool withOutliers : {false, true}) {
+    ChainWithOutliers data(withOutliers);
+    auto solver = std::make_unique<InspectableBlockSolver>(
+        std::make_unique<
+            g2o::LinearSolverEigen<g2o::BlockSolverX::PoseMatrixType>>());
+    const InspectableBlockSolver* inspect = solver.get();
+    data.optimizer.setAlgorithm(
+        std::make_shared<g2o::OptimizationAlgorithmGaussNewton>(
+            std::move(solver)));
+    data.optimizer.setComputeBatchStatistics(true);
+    ASSERT_TRUE(data.optimizer.initializeOptimization(0));
+    ASSERT_EQ(3, data.optimizer.optimize(3));
+
+    blocks.push_back(inspect->reducedBlocks());
+    choleskyNNZ.push_back(data.optimizer.batchStatistics().back().choleskyNNZ);
+    points.emplace_back();
+    for (const auto& p : data.points) points.back().push_back(p->estimate());
+    poses.emplace_back();
+    for (const auto& p : data.poses)
+      poses.back().push_back(p->estimate().toVector());
+  }
+  // 7 diagonal blocks, 6 neighbors along the chain and, as point 3 is also
+  // observed by the edge of the poses 2 and 5, (2, 4), (2, 5) and (3, 5)
+  EXPECT_EQ(16, blocks[0]);
+  EXPECT_EQ(blocks[0], blocks[1]);
+  EXPECT_GT(choleskyNNZ[0], 0);
+  EXPECT_EQ(choleskyNNZ[0], choleskyNNZ[1]);
+  for (std::size_t i = 0; i < points[0].size(); ++i)
+    EXPECT_TRUE(points[0][i].isApprox(points[1][i], 1e-12)) << i;
+  for (std::size_t i = 0; i < poses[0].size(); ++i)
+    EXPECT_TRUE(poses[0][i].isApprox(poses[1][i], 1e-12)) << i;
 }
 
 TEST(GaussNewton, FailureKeepsEstimate) {

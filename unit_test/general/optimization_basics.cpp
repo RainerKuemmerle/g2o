@@ -38,6 +38,8 @@
 #include "g2o/core/hyper_graph_action.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/types/slam2d/edge_se2.h"
+#include "g2o/types/slam2d/edge_se2_prior.h"
+#include "g2o/types/slam2d/se2.h"
 #include "g2o/types/slam2d/vertex_se2.h"
 
 using namespace testing;  // NOLINT
@@ -164,4 +166,31 @@ TEST(OptimizationBasics, ActionCalls) {
   optimizer->addPostIterationAction(post_action);
   optimizer->initializeOptimization();
   optimizer->optimize(kNumIter);
+}
+
+// a prior which is not active must not initialize the vertex
+TEST(OptimizationBasics, InitialGuessIgnoresInactivePrior) {
+  auto optimizer = g2o::internal::createOptimizerForTests();
+  auto fixed = std::make_shared<g2o::VertexSE2>();
+  fixed->setId(0);
+  fixed->setFixed(true);
+  optimizer->addVertex(fixed);
+  auto v = std::make_shared<g2o::VertexSE2>();
+  v->setId(1);
+  optimizer->addVertex(v);
+
+  auto odometry = std::make_shared<g2o::EdgeSE2>();
+  odometry->setVertex(0, fixed);
+  odometry->setVertex(1, v);
+  odometry->setMeasurement(g2o::SE2(1., 0., 0.));
+  optimizer->addEdge(odometry);
+  auto prior = std::make_shared<g2o::EdgeSE2Prior>();
+  prior->setVertex(0, v);
+  prior->setMeasurement(g2o::SE2(5., 5., 0.));
+  prior->setLevel(1);
+  optimizer->addEdge(prior);
+
+  ASSERT_TRUE(optimizer->initializeOptimization(0));
+  optimizer->computeInitialGuess();
+  EXPECT_TRUE(v->estimate().toVector().isApprox(g2o::Vector3(1., 0., 0.)));
 }
