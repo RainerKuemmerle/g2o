@@ -85,3 +85,4 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.
+- The optimization crashed if all poses were fixed and only marginalized vertices were left.

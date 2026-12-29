@@ -233,7 +233,6 @@ void BlockSolver<Traits>::resize(int* blockPoseIndices, int numPoseBlocks,
 
   if (doSchur_) {
     // the following two are only used in schur
-    assert(sizePoses_ > 0 && "allocating with wrong size");
     coefficients_.reset(allocate_aligned<double>(totalDim));
     bschur_.reset(allocate_aligned<double>(sizePoses_));
   }
@@ -603,7 +602,9 @@ bool BlockSolver<Traits>::solve() {
   }
 
   t = get_monotonic_time();
-  bool solvedPoses = linearSolver_->solve(*Hschur_, x_.get(), bschur_.get());
+  // without any pose there is no reduced system, only the landmarks are left
+  bool solvedPoses =
+      numPoses_ == 0 || linearSolver_->solve(*Hschur_, x_.get(), bschur_.get());
   if (globalStats) {
     globalStats->timeLinearSolver = get_monotonic_time() - t;
     globalStats->hessianPoseDimension = Hpp_->cols();
@@ -655,6 +656,7 @@ bool BlockSolver<Traits>::computeMarginals(
       return false;
     }
   }
+  if (numPoses_ == 0) return true;  // nothing requested, see above
   // The last call to solve() might have included a damping factor
   if (doSchur_) computeSchurComplement();
   bool ok = linearSolver_->solvePattern(spinv, blockIndices,
