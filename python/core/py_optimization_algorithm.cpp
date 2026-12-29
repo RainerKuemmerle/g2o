@@ -40,10 +40,30 @@ void declareOptimizationAlgorithm(py::module_& m) {
         return new OptimizationAlgorithmLevenberg(std::move(solver));
       }))
       .def("set_damping", &OptimizationAlgorithmLevenberg::setDamping)
-      .def("damping", &OptimizationAlgorithmLevenberg::damping);
+      .def("damping", &OptimizationAlgorithmLevenberg::damping)
+      .def("set_max_trials_after_failure",
+           &OptimizationAlgorithmLevenberg::setMaxTrialsAfterFailure,
+           "max_trials"_a)
+      .def("max_trials_after_failure",
+           &OptimizationAlgorithmLevenberg::maxTrialsAfterFailure)
+      .def("set_user_lambda_init",
+           &OptimizationAlgorithmLevenberg::setUserLambdaInit, "lambda_init"_a)
+      .def("user_lambda_init", &OptimizationAlgorithmLevenberg::userLambdaInit)
+      .def("current_lambda", &OptimizationAlgorithmLevenberg::currentLambda)
+      .def("levenberg_iteration",
+           &OptimizationAlgorithmLevenberg::levenbergIteration);
 
-  py::class_<OptimizationAlgorithmDogleg, OptimizationAlgorithmWithHessian>(
-      m, "OptimizationAlgorithmDogleg")
+  py::class_<OptimizationAlgorithmDogleg, OptimizationAlgorithmWithHessian>
+      dogleg(m, "OptimizationAlgorithmDogleg");
+
+  py::enum_<OptimizationAlgorithmDogleg::Step>(dogleg, "Step", "enum.Enum")
+      .value("UNDEFINED", OptimizationAlgorithmDogleg::Step::kStepUndefined)
+      .value("SD", OptimizationAlgorithmDogleg::Step::kStepSd)
+      .value("GN", OptimizationAlgorithmDogleg::Step::kStepGn)
+      .value("DL", OptimizationAlgorithmDogleg::Step::kStepDl);
+
+  dogleg.def("last_step", &OptimizationAlgorithmDogleg::lastStep)
+      .def("trust_region", &OptimizationAlgorithmDogleg::trustRegion)
       .def(py::new_([](PyBlockSolverBase& blockSolver) {
         auto solver = blockSolver.solver();
         return new OptimizationAlgorithmDogleg(std::move(solver));
