@@ -15,7 +15,7 @@ set(LIB_PREFIX g2o_)
 set(g2o_C_FLAGS)
 set(g2o_CXX_FLAGS)
 
-# Keep in sync with pyproject.toml
+# Use script/prepare_release.py to change the version
 set(G2O_VERSION 3.0.0)
 set(G2O_LIB_VERSION   "${G2O_VERSION}" CACHE STRING "g2o library version")
 set(G2O_LIB_SOVERSION "3.0"   CACHE STRING "g2o library soversion")
