@@ -32,9 +32,13 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <numeric>
+#include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "Eigen/Core"
 
@@ -42,7 +46,7 @@
 #include "g2o/core/batch_stats.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/estimate_propagator.h"
-#include "g2o/core/hyper_dijkstra.h"
+#include "g2o/core/hyper_graph.h"
 #include "g2o/core/hyper_graph_action.h"
 #include "g2o/core/jacobian_workspace.h"  // IWYU pragma: keep
 #include "g2o/core/optimizable_graph.h"
@@ -171,40 +175,40 @@ void SparseOptimizer::printGraphSummary(std::ostream& os) const {
 }
 
 int SparseOptimizer::numConnectedComponents(int level) const {
-  if (vertices().empty()) return 0;
-
-  struct LevelCostFunction : public HyperDijkstra::CostFunction {
-    explicit LevelCostFunction(int level_) : level(level_) {}
-    double operator()(HyperGraph::Edge* edge, HyperGraph::Vertex* /*from*/,
-                      HyperGraph::Vertex* /*to*/) override {
-      auto* oe = static_cast<OptimizableGraph::Edge*>(edge);
-      if (!oe || oe->level() != level) {
-        return std::numeric_limits<double>::max();
-      }
-      return 1.;
+  // union-find, the components are the trees of the forest
+  std::unordered_map<const HyperGraph::Vertex*, size_t> index;
+  index.reserve(vertices().size());
+  for (const auto& it : vertices()) {
+    index.emplace(it.second.get(), index.size());
+  }
+  std::vector<size_t> parent(index.size());
+  std::iota(parent.begin(), parent.end(), 0);
+  const auto find = [&parent](size_t i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];  // path halving
+      i = parent[i];
     }
-    int level;
+    return i;
   };
 
-  HyperDijkstra d(*this);
-  LevelCostFunction cost(level);
-
-  HyperGraph::VertexSet remaining;
-  for (const auto& it : vertices()) {
-    remaining.insert(it.second);
-  }
-
-  int components = 0;
-  while (!remaining.empty()) {
-    auto root = *remaining.begin();
-    d.shortestPaths(root, cost);
-    const auto& visited = d.visited();
-    for (const auto& v : visited) {
-      remaining.erase(v);
+  size_t components = parent.size();
+  for (const auto& e : edges()) {
+    const auto* oe = static_cast<const OptimizableGraph::Edge*>(e.get());
+    if (oe->level() != level || oe->numUndefinedVertices()) continue;
+    std::optional<size_t> first;
+    for (const auto& v : oe->vertices()) {
+      const auto it = index.find(v.get());
+      if (it == index.end()) continue;  // not part of the graph
+      const size_t root = find(it->second);
+      if (!first) {
+        first = root;
+      } else if (const size_t other = find(*first); other != root) {
+        parent[root] = other;
+        --components;
+      }
     }
-    components++;
   }
-  return components;
+  return static_cast<int>(components);
 }
 
 bool SparseOptimizer::isConnected(int level) const {

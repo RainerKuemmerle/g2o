@@ -40,6 +40,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Levenberg-Marquardt starts with a 100 times smaller damping, 1e-7 instead of 1e-5 times the largest entry on the diagonal of H. Use `setUserLambdaInit()` or the property `initialLambda` to choose it yourself.
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
+- `numConnectedComponents()` and `isConnected()` are much faster for graphs having many components, the time was quadratic in their number.
 - The sparse Cholesky solvers compare several orderings of the blocks if the decomposition is expensive, which reduces the fill-in.
 - The linear solvers and the block solver report a failure if the solution is not finite, e.g., due to NaN or a singular landmark. PCG also fails for a matrix which is not positive definite. The algorithms keep the estimate.
 

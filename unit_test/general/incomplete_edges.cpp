@@ -24,13 +24,18 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <algorithm>
 #include <memory>
+#include <numeric>
+#include <random>
 #include <sstream>
+#include <vector>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/allocate_optimizer.h"
 
+#include "g2o/core/base_variable_sized_edge.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/estimate_propagator.h"
 #include "g2o/core/hyper_dijkstra.h"
@@ -97,6 +102,11 @@ class IncompleteEdge : public ::testing::Test {
   std::shared_ptr<g2o::VertexPointXY> landmark_;
   std::shared_ptr<g2o::EdgeSE2> incomplete_;
   std::shared_ptr<g2o::EdgeSE2PointXY> incompleteObservation_;
+};
+
+class MultiEdge : public g2o::BaseVariableSizedEdge<1, double> {
+ public:
+  void computeError() override { error_.setZero(); }
 };
 }  // namespace
 
@@ -182,4 +192,47 @@ TEST_F(IncompleteEdge, ConnectedComponents) {
   EXPECT_EQ(optimizer_->numConnectedComponents(), 1);
   optimizer_->setEdgeVertex(e, 0, nullptr);
   EXPECT_EQ(optimizer_->numConnectedComponents(), 2);
+}
+
+// compare with a naive labelling on random graphs
+TEST(ConnectedComponents, RandomGraphs) {
+  std::mt19937 generator(42);  // NOLINT(bugprone-random-generator-seed)
+  for (int graph = 0; graph < 50; ++graph) {
+    g2o::SparseOptimizer optimizer;
+    const int numVertices = std::uniform_int_distribution<>(1, 40)(generator);
+    std::uniform_int_distribution<> vertexDist(0, numVertices - 1);
+    for (int i = 0; i < numVertices; ++i) {
+      auto v = std::make_shared<g2o::VertexPointXY>();
+      v->setId(i);
+      optimizer.addVertex(v);
+    }
+    std::vector<int> label(numVertices);
+    std::iota(label.begin(), label.end(), 0);
+    std::vector<std::vector<int>> groups;
+    const int numEdges = std::uniform_int_distribution<>(0, 30)(generator);
+    for (int i = 0; i < numEdges; ++i) {
+      const int size = std::uniform_int_distribution<>(1, 4)(generator);
+      auto e = std::make_shared<MultiEdge>();
+      e->resize(size);
+      std::vector<int> ids;
+      for (int k = 0; k < size; ++k) {
+        ids.push_back(vertexDist(generator));
+        e->setVertex(k, optimizer.vertex(ids.back()));
+      }
+      e->setLevel(std::uniform_int_distribution<>(0, 1)(generator));
+      if (!optimizer.addEdge(e)) continue;  // duplicate vertex
+      if (std::uniform_int_distribution<>(0, 4)(generator) == 0)
+        optimizer.setEdgeVertex(e, 0, nullptr);
+      else if (e->level() == 0)
+        groups.push_back(ids);
+    }
+    for (int i = 0; i < numVertices; ++i)
+      for (const auto& ids : groups)
+        for (const int a : ids)
+          for (const int b : ids)
+            label[a] = label[b] = std::min(label[a], label[b]);
+    int expected = 0;
+    for (int i = 0; i < numVertices; ++i) expected += label[i] == i ? 1 : 0;
+    EXPECT_EQ(optimizer.numConnectedComponents(0), expected) << graph;
+  }
 }
