@@ -96,7 +96,7 @@ class LinearSolverDense : public LinearSolver<MatrixType> {
     cholesky_.compute(H);
     if (cholesky_.isPositive()) {
       xvec = cholesky_.solve(bvec);
-      return true;
+      return xvec.allFinite();  // NaN is not detected by the decomposition
     }
     return false;
   }

@@ -82,7 +82,8 @@ class LinearSolverCSparse : public LinearSolverCCS<MatrixType> {
       globalStats->choleskyNNZ = static_cast<size_t>(csparse_.choleskyNz());
     }
 
-    return ok;
+    // NaN in b is not detected by the decomposition
+    return ok && VectorX::ConstMapType(x, A.cols()).allFinite();
   }
 
  protected:

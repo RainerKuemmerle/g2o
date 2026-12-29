@@ -113,6 +113,8 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
   }
 
   VectorX::ConstMapType b(solver_.b(), solver_.vectorSize());
+  // damping cannot repair NaN, keep the current estimate
+  if (std::isnan(currentChi) || !b.allFinite()) return kFail;
 
   // compute alpha
   auxVector_.setZero();
@@ -218,7 +220,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
     // update trust region based on the step quality
     if (rho > 0.75)
       delta_ = std::max<double>(delta_, 3 * hdl_.norm());
-    else if (rho < 0.25)
+    else if (!(rho >= 0.25))  // also shrink for NaN
       delta_ *= 0.5;
   } while (!goodStep && numTries < maxTrialsAfterFailure_->value());
   if (numTries == maxTrialsAfterFailure_->value() || !goodStep)

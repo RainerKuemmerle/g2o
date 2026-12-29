@@ -107,7 +107,7 @@ class LinearSolverEigen : public LinearSolverCCS<MatrixType> {
       globalStats->choleskyNNZ =
           cholesky_.matrixL().nestedExpression().nonZeros();
     }
-    return true;
+    return xx.allFinite();  // NaN is not detected by the decomposition
   }
 
  protected:

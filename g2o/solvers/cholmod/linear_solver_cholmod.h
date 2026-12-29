@@ -76,7 +76,8 @@ class LinearSolverCholmod : public LinearSolverCCS<MatrixType> {
       globalStats->choleskyNNZ = cholmod_.choleskyNz();
     }
 
-    return true;
+    // NaN in b is not detected by the decomposition
+    return VectorX::ConstMapType(x, A.cols()).allFinite();
   }
 
   virtual bool saveMatrix(const std::string& fileName) {
