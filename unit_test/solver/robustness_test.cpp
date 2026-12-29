@@ -262,6 +262,44 @@ TYPED_TEST(Robustness, LinearSolverReportsFailure) {
   EXPECT_FALSE(solve());
 }
 
+// there is no step left to take, Dogleg has to stop after a single attempt
+TYPED_TEST(Robustness, DoglegStopsAtTheOptimum) {
+  auto dogleg = std::make_shared<g2o::OptimizationAlgorithmDogleg>(
+      std::make_unique<BlockSolver>(TypeParam::linear()));
+  g2o::SparseOptimizer optimizer;
+  optimizer.setAlgorithm(dogleg);
+  addPose(optimizer, 0, g2o::SE2(), true);
+  auto v = addPose(optimizer, 1, g2o::SE2(1, 0, 0), false);
+  addOdometry(optimizer, 0, 1);
+  ASSERT_TRUE(optimizer.initializeOptimization());
+  const double trustRegion = dogleg->trustRegion();
+  EXPECT_EQ(1, optimizer.optimize(10));
+  EXPECT_EQ(g2o::Vector3(1, 0, 0), v->estimate().toVector());
+  EXPECT_EQ(trustRegion, dogleg->trustRegion());
+}
+
+// b^T H b is zero or negative, there is no minimum in the direction of b
+TYPED_TEST(Robustness, DoglegIndefiniteHessian) {
+  // the small trust region enforces using the steepest descent step
+  for (const char* parameters : {"initialDelta=1e4", "initialDelta=0.1"}) {
+    for (const double x : {2., 1.}) {
+      const auto dogleg =
+          TestFixture::template algorithm<g2o::OptimizationAlgorithmDogleg>();
+      ASSERT_TRUE(dogleg->updatePropertiesFromString(parameters));
+      g2o::SparseOptimizer optimizer;
+      optimizer.setAlgorithm(dogleg);
+      addPose(optimizer, 0, g2o::SE2(), true);
+      auto v = addPose(optimizer, 1, g2o::SE2(x, 1, 0), false);
+      auto e = addOdometry(optimizer, 0, 1);
+      e->setInformation(g2o::Vector3(1, -1, 1).asDiagonal());
+      ASSERT_TRUE(optimizer.initializeOptimization());
+      optimizer.optimize(3);
+      EXPECT_TRUE(v->estimate().toVector().allFinite())
+          << v->estimate().toVector().transpose();
+    }
+  }
+}
+
 TEST(LinearSolverPCG, IterationLimitIsNoFailure) {
   const int blockIndices[] = {3, 6};
   g2o::SparseBlockMatrix<PoseMatrix> A(blockIndices, blockIndices, 2, 2);
