@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <string>
 
 #include "g2opy.h"
 #include "nanobind/stl/filesystem.h"
@@ -91,6 +92,14 @@ void declareOptimizableGraph(py::module_& m) {
       //.def("oplus", &CLS::Vertex::oplus, "v"_a)  // const VectorX& -> void
       .def("oplus",
            [](CLS::Vertex& v, const VectorX& update) {
+             if (v.dimension() < 0)
+               throw py::value_error("dimension of the vertex is not set");
+             if (update.size() != v.dimension()) {
+               const std::string msg =
+                   "update has size " + std::to_string(update.size()) +
+                   ", expected " + std::to_string(v.dimension());
+               throw py::value_error(msg.c_str());
+             }
              VectorX::MapType updateMap(const_cast<double*>(update.data()),
                                         update.size());
              v.oplus(updateMap);
