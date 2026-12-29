@@ -366,4 +366,4 @@ A `SparseBlockMatrix` can be moved, but not copied. Copying it lead to freeing t
 ## Releases
 
 Releases are tagged with their version, e.g., `v3.0.0`, instead of the date (`20241228_git`).
-The libraries, the CMake package and g2opy share the same version.
+The libraries, the CMake package and g2opy share the same version. `script/prepare_release.py` sets it for a release.
