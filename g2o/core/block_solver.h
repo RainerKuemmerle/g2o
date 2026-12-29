@@ -194,6 +194,10 @@ class BlockSolver : public BlockSolverBase {
   //! false if an active edge connects marginalized vertices, which the Schur
   //! complement does not support
   [[nodiscard]] bool marginalizationSupported() const;
+  //! false if online processing would have to extend the Schur complement
+  [[nodiscard]] static bool updateSupported(
+      const HyperGraph::VertexContainer& vset,
+      const HyperGraph::EdgeSet& edges);
 
   //! remember the memory the vertex has been mapped to
   void trackMappedVertex(const std::shared_ptr<OptimizableGraph::Vertex>& v);
@@ -337,6 +341,25 @@ bool BlockSolver<Traits>::marginalizationSupported() const {
     }
   }
   return true;
+}
+
+template <typename Traits>
+bool BlockSolver<Traits>::updateSupported(
+    const HyperGraph::VertexContainer& vset, const HyperGraph::EdgeSet& edges) {
+  if (!vset.empty()) return false;
+  // only the blocks between two poses can be added
+  return std::all_of(edges.begin(), edges.end(), [](const auto& e) {
+    int numActive = 0;
+    bool hasMarginalized = false;
+    for (const auto& vertex : e->vertices()) {
+      const auto* v =
+          static_cast<const OptimizableGraph::Vertex*>(vertex.get());
+      if (v->hessianIndex() < 0) continue;
+      ++numActive;
+      hasMarginalized = hasMarginalized || v->marginalized();
+    }
+    return numActive < 2 || !hasMarginalized;
+  });
 }
 
 template <typename Traits>
@@ -491,6 +514,13 @@ template <typename Traits>
 bool BlockSolver<Traits>::updateStructure(
     const HyperGraph::VertexContainer& vset, const HyperGraph::EdgeSet& edges) {
   if (!Hpp_) return false;  // buildStructure() failed
+  if (doSchur_ && !updateSupported(vset, edges)) {
+    G2O_ERROR(
+        "Online processing cannot add vertices or edges of marginalized "
+        "vertices to the Schur complement. Call initializeOptimization().");
+    deallocate();  // do not solve without the new elements
+    return false;
+  }
   for (const auto& vit : vset) {
     auto* v = static_cast<OptimizableGraph::Vertex*>(vit.get());
     int dim = v->dimension();
@@ -531,13 +561,10 @@ bool BlockSolver<Traits>::updateStructure(
                               // block
           std::swap(ind1, ind2);
 
-        if (!v1->marginalized() && !v2->marginalized()) {
-          PoseMatrixType* m = Hpp_->block(ind1, ind2, true);
-          auto* ee = static_cast<OptimizableGraph::Edge*>(e.get());
-          ee->mapHessianMemory(m->data(), viIdx, vjIdx, transposedBlock);
-        } else {
-          G2O_ERROR("not supported");
-        }
+        // marginalized vertices have been rejected by updateSupported()
+        PoseMatrixType* m = Hpp_->block(ind1, ind2, true);
+        auto* ee = static_cast<OptimizableGraph::Edge*>(e.get());
+        ee->mapHessianMemory(m->data(), viIdx, vjIdx, transposedBlock);
       }
     }
   }

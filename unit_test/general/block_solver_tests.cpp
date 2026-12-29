@@ -37,6 +37,7 @@
 #include "g2o/core/block_solver.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/hyper_graph.h"
+#include "g2o/core/optimizable_graph.h"
 #include "g2o/core/optimization_algorithm_dogleg.h"
 #include "g2o/core/optimization_algorithm_gauss_newton.h"
 #include "g2o/core/optimization_algorithm_levenberg.h"
@@ -295,6 +296,88 @@ TYPED_TEST(BlockSolverMarginalization, ConnectedVerticesAreRejected) {
   data.optimizer.computeActiveErrors();
   EXPECT_NEAR(reference.optimizer.activeChi2(), data.optimizer.activeChi2(),
               1e-6);
+}
+
+// online processing cannot extend the part of the system which is marginalized
+TYPED_TEST(BlockSolverMarginalization, OnlineEdgesOfLandmarksAreRejected) {
+  for (const bool betweenLandmarks : {true, false}) {
+    PosesAndLandmarks data(true);
+    data.template initialize<TypeParam>();
+    ASSERT_EQ(1, data.optimizer.optimize(1));
+
+    std::shared_ptr<g2o::OptimizableGraph::Edge> edge;
+    if (betweenLandmarks) {
+      auto e = std::make_shared<g2o::EdgePointXY>();
+      e->setVertex(0, data.landmarks[0]);
+      e->setMeasurement(g2o::Vector2(1., 0.));
+      edge = e;
+    } else {
+      auto e = std::make_shared<g2o::EdgeSE2PointXY>();
+      e->setVertex(0, data.poses[1]);
+      e->setMeasurement(g2o::Vector2(0., 1.));
+      edge = e;
+    }
+    edge->setVertex(1, data.landmarks[1]);
+    ASSERT_TRUE(data.optimizer.addEdge(edge));
+
+    const std::vector<g2o::Vector2> before = estimates(data);
+    g2o::HyperGraph::VertexSet vset;
+    g2o::HyperGraph::EdgeSet eset{edge};
+    EXPECT_FALSE(data.optimizer.updateInitialization(vset, eset));
+    // the structure lacks the edge, do not solve without it
+    EXPECT_EQ(-1, data.optimizer.optimize(1, true));
+    EXPECT_EQ(before, estimates(data));
+
+    // batch processing supports the observation of a landmark
+    ASSERT_TRUE(data.optimizer.initializeOptimization());
+    EXPECT_EQ(betweenLandmarks ? 0 : 1, data.optimizer.optimize(1));
+  }
+}
+
+TYPED_TEST(BlockSolverMarginalization, OnlinePosesAreRejected) {
+  PosesAndLandmarks data(true);
+  data.template initialize<TypeParam>();
+  ASSERT_EQ(1, data.optimizer.optimize(1));
+
+  auto pose = std::make_shared<g2o::VertexSE2>();
+  pose->setId(kNumPoses + kNumLandmarks);
+  pose->setEstimate(g2o::SE2(kNumPoses, 0., 0.));
+  ASSERT_TRUE(data.optimizer.addVertex(pose));
+  auto odometry = std::make_shared<g2o::EdgeSE2>();
+  odometry->setVertex(0, data.poses.back());
+  odometry->setVertex(1, pose);
+  odometry->setMeasurement(g2o::SE2(1, 0, 0));
+  ASSERT_TRUE(data.optimizer.addEdge(odometry));
+
+  g2o::HyperGraph::VertexSet vset{pose};
+  g2o::HyperGraph::EdgeSet eset{odometry};
+  EXPECT_FALSE(data.optimizer.updateInitialization(vset, eset));
+  EXPECT_EQ(-1, data.optimizer.optimize(1, true));
+  ASSERT_TRUE(data.optimizer.initializeOptimization());
+  EXPECT_EQ(1, data.optimizer.optimize(1));
+}
+
+// a further edge between two poses does not change the landmarks
+TEST(BlockSolver, OnlineEdgeOfPosesWithSchurComplement) {
+  std::vector<std::vector<g2o::Vector2>> results;
+  for (const bool online : {true, false}) {
+    PosesAndLandmarks data(true);
+    data.initialize<g2o::OptimizationAlgorithmGaussNewton>();
+    ASSERT_EQ(1, data.optimizer.optimize(1));
+    auto e = std::make_shared<g2o::EdgeSE2>();
+    e->setVertex(0, data.poses[1]);
+    e->setVertex(1, data.poses.back());
+    e->setMeasurement(g2o::SE2(kNumPoses - 1.5, 0, 0));
+    ASSERT_TRUE(data.optimizer.addEdge(e));
+    g2o::HyperGraph::VertexSet vset;
+    g2o::HyperGraph::EdgeSet eset{e};
+    ASSERT_TRUE(online ? data.optimizer.updateInitialization(vset, eset)
+                       : data.optimizer.initializeOptimization());
+    ASSERT_EQ(1, data.optimizer.optimize(1, online));
+    results.push_back(estimates(data));
+  }
+  for (std::size_t i = 0; i < results[0].size(); ++i)
+    EXPECT_TRUE(results[0][i].isApprox(results[1][i], 1e-9)) << i;
 }
 
 // a single Gauss-Newton step is the same with and without the Schur complement

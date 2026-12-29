@@ -320,6 +320,8 @@ Edges whose vertices are all fixed are not part of the optimization, no matter w
 
 The Schur complement solves for each marginalized vertex on its own. Hence, at most one vertex of an edge may be marginalized unless the others are fixed. Such edges are typically `EdgePointXY`, `EdgePointXYZ`, `EdgeLine2DPointXY`, `EdgeSE2LotsOfXY` or `EdgeSE3LotsOfXYZ`. `optimize()` fails for them now. Call `setMarginalized(false)` for the vertices concerned or use a solver without marginalization.
 
+`updateInitialization()` can only add edges between poses if some vertices are marginalized. It returns `false` otherwise, call `initializeOptimization()` in this case.
+
 ## Traversing the graph
 
 `HyperDijkstra`, `EstimatePropagator` and the cost functions `EstimatePropagatorCost` and `EstimatePropagatorCostOdometry` take a reference to the graph:
