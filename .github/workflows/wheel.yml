@@ -13,6 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A failure does not affect building the wheels, but prevents the upload
+  check_release:
+    name: Check that the version is ready for the release
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0  # including the tags
+    - name: Check version, changelog, tag, and PyPI
+      run: script/prepare_release.py check --release --pypi
+
   make_sdist:
     name: Make SDist
     runs-on: ubuntu-latest
@@ -197,7 +208,7 @@ jobs:
           path: ./wheelhouse/*.whl
 
   upload_all:
-    needs: [build_wheels, make_sdist]
+    needs: [check_release, build_wheels, make_sdist]
     runs-on: ubuntu-latest
     if: contains(github.ref, 'release')
     steps:

@@ -94,15 +94,18 @@ def is_date(text):
         return False
 
 
-def tag_exists(version):
+def git_lines(*args):
     result = subprocess.run(
-        ["git", "tag", "--list", f"v{version}"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
+        ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
     )
-    return bool(result.stdout.strip())
+    return result.stdout.split()
+
+
+def tag_exists(version, allow_head=False):
+    tag = f"v{version}"
+    if allow_head and tag in git_lines("tag", "--points-at", "HEAD"):
+        return False
+    return tag in git_lines("tag", "--list", tag)
 
 
 def on_pypi(version):
@@ -114,9 +117,9 @@ def on_pypi(version):
         raise ReleaseError(f"cannot access PyPI: {error}") from error
 
 
-def availability_errors(version, pypi):
+def availability_errors(version, pypi, allow_head=False):
     errors = []
-    if tag_exists(version):
+    if tag_exists(version, allow_head):
         errors.append(f"the tag v{version} already exists")
     if pypi and on_pypi(version):
         errors.append(f"g2opy {version} is already on PyPI")
@@ -146,7 +149,8 @@ def check(files, release=False, pypi=False):
     if release:
         if date == UNRELEASED:
             errors.append(f"{CHANGELOG}: {newest['version']} is marked as {UNRELEASED}")
-        errors += availability_errors(version, pypi)
+        # the commit to release may already be tagged
+        errors += availability_errors(version, pypi, allow_head=True)
     return errors
 
 
