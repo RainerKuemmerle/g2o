@@ -9,7 +9,7 @@ class VertexCircle(g2o.VectorXVertex):
     def __init__(self) -> None:
         super().__init__()
         self.set_dimension(3)
-        self.set_estimate([0] * 3)
+        self.set_estimate(np.zeros(3))
 
     def oplus_impl(self, update) -> None:
         self.set_estimate(self.estimate() + update)
@@ -21,12 +21,14 @@ class EdgePointOnCircle(g2o.VariableVectorXEdge):
         self.set_dimension(1)  # dimension of the error function
         self.information()
         self.resize(1)  # number of vertices
-        self.set_measurement([0, 0])  # initial measurement
+        self.set_measurement(np.zeros(2))  # initial measurement
 
     def compute_error(self):
         circle = self.vertex(0).estimate()
         radius = circle[2]
-        self.error = [np.linalg.norm(self.measurement() - circle[0:2]) - radius]
+        self.error = np.array(
+            [np.linalg.norm(self.measurement() - circle[0:2]) - radius]
+        )
 
     # if not implemented, will be numerically estimated
     def linearize_oplus(self):
@@ -53,7 +55,7 @@ def main():
 
     # Setup the optimizer
     optimizer = g2o.SparseOptimizer()
-    solver = g2o.BlockSolverSE3(g2o.LinearSolverEigenSE3())
+    solver = g2o.BlockSolverX(g2o.LinearSolverEigenX())
     solver = g2o.OptimizationAlgorithmLevenberg(solver)
     optimizer.set_algorithm(solver)
 
@@ -72,7 +74,7 @@ def main():
     # 1. add the circle vertex
     circle: VertexCircle = VertexCircle()
     circle.set_id(0)
-    circle.set_estimate([3.0, 3.0, 3.0])  # some initial value for the circle
+    circle.set_estimate(np.array([3.0, 3.0, 3.0]))  # some initial value for the circle
     optimizer.add_vertex(circle)
 
     # 2. add the points we measured

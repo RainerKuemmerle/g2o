@@ -2,6 +2,8 @@
 
 # g2o will be available after conftest.py sets sys.path
 import gc
+import runpy
+from pathlib import Path
 
 import g2opy as g2o
 import numpy as np
@@ -94,3 +96,11 @@ def test_hessian_of_vertex_removed_from_the_structure():
     optimizer.initialize_optimization()
     optimizer.optimize(1)
     assert v.hessian().shape == (0, 0)
+
+
+def test_circle_fit_example(monkeypatch):
+    go = pytest.importorskip("plotly.graph_objects")
+    monkeypatch.setattr(go.Figure, "show", lambda self: None)
+    np.random.seed(42)
+    example = Path(__file__).parent.parent / "examples" / "type_in_python.py"
+    runpy.run_path(str(example), run_name="__main__")
