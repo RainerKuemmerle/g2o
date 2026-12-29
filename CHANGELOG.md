@@ -16,6 +16,8 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `OptimizationAlgorithmDogleg` takes a `std::unique_ptr<Solver>` and throws `std::invalid_argument` if it is not a block solver.
 - `instance()` of `Factory`, `RobustKernelFactory`, `OptimizationAlgorithmFactory` and `HyperGraphActionLibrary` returns a reference. `destroy()` has been removed.
 - The copy operations of `HyperGraph` are deleted.
+- The optimization releases the Jacobians of an edge after using them, `jacobian(i)` of the edge is empty afterwards.
+- `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)` and `constructQuadraticForm()` as `final`. Override `linearizeAndConstructQuadraticForm()` instead, which the optimization calls once per edge.
 
 ### Added
 
@@ -24,6 +26,12 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Vertices and edges can store values in addition to the estimate or the measurement, see `additionalValues()`.
 - Levenberg-Marquardt can damp each variable by its own diagonal entry as Ceres does, see `setDamping()` or the property `damping`. The default is unchanged.
 - `LinearSolverBlockCholesky`, a sparse Cholesky solver working on blocks of fixed size, and the algorithms `gn_fix3_2_block_eigen`, `gn_fix6_3_block_eigen`, `gn_fix7_3_block_eigen` and their `lm_` variants using it.
+- g2opy: `AbstractGraph` to read, edit and write graph files without creating vertices and edges.
+- g2opy: `LinearSolverBlockCholeskySE2`, `LinearSolverBlockCholeskySE3` and `LinearSolverBlockCholeskySim3`.
+- g2opy: Further settings and states of Levenberg-Marquardt and Dogleg, e.g., `set_user_lambda_init()`.
+- g2opy: `save_subset()`. `load()` and `save()` accept any path-like filename.
+- `computeJacobians()` computes the Jacobians of a single edge outside of an optimization, `releaseJacobians()` unmaps them.
+- g2opy: `compute_jacobians()`, `create_vertex_edge_lookup()`, `CameraWithOffset` and `HyperGraphAction.ParametersIteration`.
 
 ### Changed
 
@@ -35,6 +43,9 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 ### Fixed
 
 - Marginals could be wrong for systems having more than 65536 rows.
+- `jacobian()`, `setJacobian()` and the numeric and automatic `linearizeOplus()` of an edge accessed invalid memory unless the edge was linearized with a workspace before.
+- g2opy: Accessing the Jacobians of an edge could crash. `jacobian_oplus_xi` and `jacobian_oplus_xj` return a read-only copy.
+- g2opy: The type stubs were invalid, some methods could not be called due to unknown types, and return values which can be `None` were not marked.
 - Copying a `SparseBlockMatrix` freed its memory twice.
 - The parameters of the camera were lost when saving or loading `VertexCam`, `VertexSim3Expmap`, `EdgeSE3ProjectXYZ`, `EdgeStereoSE3ProjectXYZ` and their variants for optimizing only the pose.
 - `EdgeStereoSE3ProjectXYZ` and `EdgeStereoSE3ProjectXYZOnlyPose` partly used single precision to project a point.
@@ -59,6 +70,14 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
 - The CHOLMOD solver did not report a failure for an indefinite matrix.
+- g2opy: `SparseOptimizer.update()` only accepted a single number and read invalid memory. It takes an array of the size of the system now.
+- g2opy: Passing a linear solver or a block solver a second time crashed the interpreter. It raises a `ValueError` now.
+- g2opy: Indices of blocks which are out of range accessed invalid memory in `SparseBlockMatrixX`.
+- g2opy: `find_active_vertex()` and `find_active_edge()` always raised a `TypeError`.
+- g2opy: Most constructors of `Quaternion`, `AngleAxis`, `Rotation2d`, `Isometry2d`, `Isometry3d`, `CameraParameters` and the default constructors of the robust kernels raised a `TypeError`.
+- g2opy: `Factory.construct()` raised a `TypeError`. It returns `None` for an unknown tag.
+- g2opy: `set_jacobian()` of edges with a variable number of vertices rejected row-major arrays such as `np.eye(3)`.
+- g2opy: Matrices of a wrong size for a Jacobian, the information of an edge or `Isometry2d.set_rotation()` with a quaternion aborted the interpreter.
 - Simulator: The noise of the sensors did not depend on the seed and was the same sequence for each sensor.
 - `SparseOptimizerTerminateAction` left a dangling pointer in the optimizer after destroying the action. Actions can use `setForceStop()` of the optimizer to stop iterating.
 - Loading a `.g2o` file assigned the data and the level of an unknown or invalid element to the element before.
