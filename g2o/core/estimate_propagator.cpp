@@ -147,12 +147,12 @@ void EstimatePropagator::propagate(
               });
     for (const auto& h_edge : sorted_edges) {
       auto edge = std::static_pointer_cast<OptimizableGraph::Edge>(h_edge);
+      if (edge->numUndefinedVertices()) continue;
       int maxFrontier = -1;
       OptimizableGraph::VertexSet initializedVertices;
       for (size_t i = 0; i < edge->vertices().size(); ++i) {
         auto z =
             std::static_pointer_cast<OptimizableGraph::Vertex>(edge->vertex(i));
-        if (!z) continue;
         auto ot = adjacencyMap_.find(z);
         if (ot->second.distance_ != std::numeric_limits<double>::max()) {
           initializedVertices.insert(z);
@@ -164,7 +164,6 @@ void EstimatePropagator::propagate(
       for (size_t i = 0; i < edge->vertices().size(); ++i) {
         auto z =
             std::static_pointer_cast<OptimizableGraph::Vertex>(edge->vertex(i));
-        if (!z) continue;
         if (z == u) continue;
         const size_t wasInitialized = initializedVertices.erase(z);
 

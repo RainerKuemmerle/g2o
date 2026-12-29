@@ -570,8 +570,11 @@ bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
   newVertices.reserve(vset.size());
   activeVertices_.reserve(activeVertices_.size() + vset.size());
   activeEdges_.reserve(activeEdges_.size() + eset.size());
+  HyperGraph::EdgeSet completeEdges;  // ignore edges missing a vertex
   for (const auto& it : eset) {
     auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it);
+    if (e->numUndefinedVertices()) continue;
+    completeEdges.insert(it);
     if (!e->allVerticesFixed()) activeEdges_.push_back(e);
   }
 
@@ -604,7 +607,7 @@ bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
     return false;
   }
 
-  return algorithm_->updateStructure(newVertices, eset);
+  return algorithm_->updateStructure(newVertices, completeEdges);
 }
 
 void SparseOptimizer::sortVectorContainers() {

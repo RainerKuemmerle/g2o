@@ -300,7 +300,10 @@ class G2O_CORE_API HyperGraph {
    */
   virtual bool changeId(std::shared_ptr<Vertex>& v, IdType newId);
 
-  /** Creates a Lookup from VertexID to the edges connecting the vertex */
+  /**
+   * Creates a Lookup from VertexID to the edges connecting the vertex.
+   * This includes edges which miss some of their vertices.
+   */
   virtual VertexIDEdges createVertexEdgeLookup() const;
 
   //! Computes a hash of the graph

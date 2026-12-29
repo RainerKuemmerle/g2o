@@ -182,6 +182,23 @@ TEST_F(StructureOnlySolverTest3D, InitializationTest) {
   }
 }
 
+TEST_F(StructureOnlySolverTest3D, IgnoresIncompleteEdge) {
+  AddPoint3DWithObservations(g2o::Vector3(0.5, 0.0, 3.0));
+  auto edge = std::make_shared<g2o::EdgeProjectXYZ2UV>();
+  edge->setVertex(0, point_vertices_[0]);
+  edge->setVertex(1, optimizer_->vertex(0));
+  edge->setParameterId(0, 0);
+  edge->setInformation(g2o::Matrix2::Identity());
+  ASSERT_TRUE(optimizer_->addEdge(edge));
+  optimizer_->setEdgeVertex(edge, 1, nullptr);
+
+  g2o::StructureOnlySolver<3> solver;
+  solver.setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
+  ASSERT_TRUE(solver.init(false));
+  EXPECT_EQ(solver.calc(solver.points(), 1), g2o::OptimizationAlgorithm::kOk);
+}
+
 namespace {
 //! throws as soon as the solver has mapped its memory
 class ThrowingKernel : public g2o::RobustKernel {

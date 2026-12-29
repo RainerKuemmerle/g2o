@@ -28,10 +28,15 @@
 #ifndef G2O_STRUCTURE_ONLY_SOLVER_H
 #define G2O_STRUCTURE_ONLY_SOLVER_H
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <iterator>
+#include <memory>
+#include <utility>
 #include <vector>
 
+#include "g2o/core/hyper_graph.h"
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/optimization_algorithm.h"
 #include "g2o/core/robust_kernel.h"
@@ -87,9 +92,21 @@ class StructureOnlySolver : public OptimizationAlgorithm {
         G2O_CRITICAL("Vertex {} not found for edges lookup", v->id());
         continue;
       }
-      const auto& track = v_edges.first->second;
-
-      assert(track.size() >= 2);
+      const auto& allEdges = v_edges.first->second;
+      assert(allEdges.size() >= 2);
+      // ignore edges missing a vertex, only copy the edges if there is one
+      const auto isIncomplete = [](const auto& e) {
+        return e->numUndefinedVertices() > 0;
+      };
+      const bool filter =
+          std::any_of(allEdges.begin(), allEdges.end(), isIncomplete);
+      std::vector<std::shared_ptr<HyperGraph::Edge>> completeEdges;
+      if (filter) {
+        std::remove_copy_if(allEdges.begin(), allEdges.end(),
+                            std::back_inserter(completeEdges), isIncomplete);
+        if (completeEdges.empty()) continue;
+      }
+      const auto& track = filter ? completeEdges : allEdges;
       double chi2 = 0;
       // TODO(Rainer): make these parameters
       double mu = 0.01;
@@ -229,7 +246,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
   }
 
   bool computeMarginals(SparseBlockMatrix<MatrixX>&,
-                        const std::vector<std::pair<int, int> >&) override {
+                        const std::vector<std::pair<int, int>>&) override {
     return false;
   }
 

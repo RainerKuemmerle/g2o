@@ -450,10 +450,12 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
     const std::vector<std::shared_ptr<HyperGraph::Edge>>& vedges =
         vedges_it.first->second;
     for (const auto& e1 : vedges) {
+      if (e1->numUndefinedVertices()) continue;
       for (const auto& e1v : e1->vertices()) {
         const auto* v1 = static_cast<OptimizableGraph::Vertex*>(e1v.get());
         if (v1->hessianIndex() == -1 || v1 == v) continue;
         for (const auto& e2 : vedges) {
+          if (e2->numUndefinedVertices()) continue;
           for (const auto& e2v : e2->vertices()) {
             const auto* v2 = static_cast<OptimizableGraph::Vertex*>(e2v.get());
             if (v2->hessianIndex() == -1 || v2 == v) continue;

@@ -5,6 +5,7 @@ add_executable(unittest_general
   graph_io.cpp
   graph_io_dynamic.cpp
   graph_operations.cpp
+  incomplete_edges.cpp
   block_solver_tests.cpp
   clear_and_redo.cpp
   base_fixed_sized_edge.cpp

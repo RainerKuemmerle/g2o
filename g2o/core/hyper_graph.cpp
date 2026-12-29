@@ -212,7 +212,7 @@ HyperGraph::VertexIDEdges HyperGraph::createVertexEdgeLookup() const {
   for (const auto& e : edges_) {
     auto oe = std::static_pointer_cast<Edge>(e);
     for (const auto& v : e->vertices()) {
-      result.lookup_[v->id()].push_back(oe);
+      if (v) result.lookup_[v->id()].push_back(oe);
     }
   }
   return result;
