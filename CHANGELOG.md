@@ -15,6 +15,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `HyperDijkstra`, `EstimatePropagator` and the cost functions for propagating an estimate take the graph by reference.
 - `OptimizationAlgorithmDogleg` takes a `std::unique_ptr<Solver>` and throws `std::invalid_argument` if it is not a block solver.
 - `instance()` of `Factory`, `RobustKernelFactory`, `OptimizationAlgorithmFactory` and `HyperGraphActionLibrary` returns a reference. `destroy()` has been removed.
+- g2opy: `map_hessian_memory()` of the edges has been removed. It stored a pointer to a temporary value.
 - The copy operations of `HyperGraph` are deleted.
 - The optimization releases the Jacobians of an edge after using them, `jacobian(i)` of the edge is empty afterwards.
 - `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)` and `constructQuadraticForm()` as `final`. Override `linearizeAndConstructQuadraticForm()` instead, which the optimization calls once per edge.
