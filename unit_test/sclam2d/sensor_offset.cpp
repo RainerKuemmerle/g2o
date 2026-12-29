@@ -230,7 +230,7 @@ static std::string problem() {
   return result.str();
 }
 
-using SensorCalibrationFromDataParam = std::tuple<std::string, int, g2o::SE2>;
+using SensorCalibrationFromDataParam = std::tuple<std::string, int, double>;
 
 /**
  * Test fixture for performing the tests from data files
@@ -243,7 +243,7 @@ class SensorCalibrationFromData
 
     const std::string data = std::get<0>(GetParam());
     const int sensorOffsetId = std::get<1>(GetParam());
-    expectedSensorOffset = std::get<2>(GetParam());
+    expectedChi2 = std::get<2>(GetParam());
 
     std::stringstream input(data);
     optimizer->load(input);
@@ -254,7 +254,7 @@ class SensorCalibrationFromData
  protected:
   std::unique_ptr<g2o::SparseOptimizer> optimizer;
   std::shared_ptr<g2o::VertexSE2> sensorOffsetVertex;
-  g2o::SE2 expectedSensorOffset;
+  double expectedChi2;
 };
 
 TEST_P(SensorCalibrationFromData, Optimization) {
@@ -263,10 +263,13 @@ TEST_P(SensorCalibrationFromData, Optimization) {
   optimizer->optimize(10);
   auto after = sensorOffsetVertex->estimate().toVector();
   EXPECT_NE(before, after);
-  EXPECT_TRUE(after.isApprox(expectedSensorOffset.toVector(), 1e-2));
+  // Without odometry the offset is not observable: moving the sensor and all
+  // the poses accordingly does not change the error. Hence, only check the
+  // error.
+  optimizer->computeActiveErrors();
+  EXPECT_NEAR(optimizer->activeChi2(), expectedChi2, 1e-4);
 }
 
 INSTANTIATE_TEST_SUITE_P(Sclam, SensorCalibrationFromData,
-                         testing::Values(std::make_tuple(
-                             problem(), 2,
-                             g2o::SE2(-0.0281218, -0.284067, 0.036455))));
+                         testing::Values(std::make_tuple(problem(), 2,
+                                                         2.182705)));
