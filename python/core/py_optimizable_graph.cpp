@@ -215,7 +215,7 @@ void declareOptimizableGraph(py::module_& m) {
           py::keep_alive<1, 4>());  // (HyperGraph::Edge*, int,
                                     // HyperGraph::Vertex*) -> bool
   cls.def("add_graph", &CLS::addGraph, "graph"_a,
-          py::keep_alive<1, 2>());               // -> void
+          py::keep_alive<1, 2>());               // -> bool
   cls.def("chi2", &CLS::chi2);                   // -> double
   cls.def("max_dimension", &CLS::maxDimension);  // -> int
   cls.def("dimensions", &CLS::dimensions);       // -> std::unordered_set<int>
