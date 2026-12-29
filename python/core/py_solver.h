@@ -12,7 +12,8 @@ inline void declareSolver(py::module_& m) {
       .def("x", static_cast<double* (Solver::*)()>(&Solver::x))
       .def("b", static_cast<double* (Solver::*)()>(&Solver::b))
       .def("vector_size", &Solver::vectorSize)
-      .def("optimizer", &Solver::optimizer)
+      .def("optimizer", &Solver::optimizer,
+           py::sig("def optimizer(self) -> SparseOptimizer | None"))
       .def("set_optimizer", &Solver::setOptimizer)
       .def("levenberg", &Solver::levenberg)
       .def("set_levenberg", &Solver::setLevenberg)

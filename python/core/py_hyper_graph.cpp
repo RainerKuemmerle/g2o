@@ -68,13 +68,17 @@ void declareHyperGraph(py::module_& m) {
       .def(py::init<HyperGraph::IdType>(), "id"_a = HyperGraph::kInvalidId)
       .def("resize", &HyperGraph::Edge::resize,
            "size"_a)  // virtual, size_t -> void
-      .def("vertices",
-           static_cast<HyperGraph::VertexContainer& (HyperGraph::Edge::*)()>(
-               &HyperGraph::Edge::vertices))
-      .def("vertex",
-           static_cast<std::shared_ptr<HyperGraph::Vertex> (
-               HyperGraph::Edge::*)(size_t)>(&HyperGraph::Edge::vertex),
-           "i"_a)
+      .def(
+          "vertices",
+          static_cast<HyperGraph::VertexContainer& (HyperGraph::Edge::*)()>(
+              &HyperGraph::Edge::vertices),
+          py::sig("def vertices(self) -> list[g2opy.HyperGraph.Vertex | None]"))
+      .def(
+          "vertex",
+          static_cast<std::shared_ptr<HyperGraph::Vertex> (HyperGraph::Edge::*)(
+              size_t)>(&HyperGraph::Edge::vertex),
+          "i"_a,
+          py::sig("def vertex(self, i: int) -> g2opy.HyperGraph.Vertex | None"))
       .def("set_vertex", &HyperGraph::Edge::setVertex, "i"_a, "v"_a,
            py::keep_alive<1, 2>())  // (size_t, Vertex*) -> void
 
@@ -89,15 +93,27 @@ void declareHyperGraph(py::module_& m) {
 
   py::class_<HyperGraph::VertexIDEdges>(cls, "VertexIDEdges")
       .def(py::init<>())
-      .def("lookup", &HyperGraph::VertexIDEdges::lookup)
+      .def(
+          "lookup",
+          [](const HyperGraph::VertexIDEdges& self, HyperGraph::IdType id) {
+            // the iterator is only valid if the vertex has edges
+            std::vector<std::shared_ptr<HyperGraph::Edge>> edges;
+            const auto [it, found] = self.lookup(id);
+            if (found) edges = it->second;
+            return edges;
+          },
+          "id"_a, "The edges connected to the vertex with the given ID")
       .def("hash_of_graph", &HyperGraph::VertexIDEdges::hashOfGraph);
 
   cls.def(py::init<>());
-  cls.def("vertex",
-          static_cast<std::shared_ptr<HyperGraph::Vertex> (HyperGraph::*)(
-              HyperGraph::IdType)>(&HyperGraph::vertex),
-          "id"_a);
+  cls.def(
+      "vertex",
+      static_cast<std::shared_ptr<HyperGraph::Vertex> (HyperGraph::*)(
+          HyperGraph::IdType)>(&HyperGraph::vertex),
+      "id"_a,
+      py::sig("def vertex(self, id: int) -> g2opy.HyperGraph.Vertex | None"));
 
+  cls.def("create_vertex_edge_lookup", &HyperGraph::createVertexEdgeLookup);
   cls.def("remove_vertex", &HyperGraph::removeVertex,
           "v"_a);  // virtual, (Vertex*) -> bool
   cls.def("remove_edge", &HyperGraph::removeEdge,

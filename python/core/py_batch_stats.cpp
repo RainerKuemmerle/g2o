@@ -7,7 +7,8 @@ namespace g2o {
 void declareG2OBatchStatistics(py::module_& m) {
   py::class_<G2OBatchStatistics>(m, "G2OBatchStatistics")
       .def(py::init<>())
-      .def_static("global_stats", &G2OBatchStatistics::globalStats)
+      .def_static("global_stats", &G2OBatchStatistics::globalStats,
+                  py::sig("def global_stats() -> G2OBatchStatistics | None"))
       .def_static("set_global_stats", &G2OBatchStatistics::setGlobalStats)
 
       .def_rw("iteration", &G2OBatchStatistics::iteration)       // int

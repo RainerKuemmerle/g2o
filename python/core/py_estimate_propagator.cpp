@@ -1,6 +1,8 @@
 #include "py_estimate_propagator.h"
 
 #include "g2opy.h"
+#include "nanobind/stl/string.h"
+#include "nanobind/stl/string_view.h"
 
 #include "g2o/core/estimate_propagator.h"
 #include "g2o/core/sparse_optimizer.h"
@@ -20,8 +22,14 @@ class PyEstimatePropagatorCostBase : public EstimatePropagatorCostBase {
 
   // Trampoline (need one for each virtual function)
   [[nodiscard]] std::string_view name() const override {
-    NB_OVERRIDE_PURE(name, );
+    // NB_OVERRIDE_PURE would return a view into a temporary Python string
+    py::detail::ticket ticket(nb_trampoline, "name", true);
+    name_ = py::cast<std::string>(nb_trampoline.base().attr(ticket.key)());
+    return name_;
   }
+
+ private:
+  mutable std::string name_;
 };
 
 void delcareEstimatePropagator(py::module_& m) {
@@ -30,7 +38,7 @@ void delcareEstimatePropagator(py::module_& m) {
       m, "EstimatePropagatorCostBase")
       .def(py::init<>())
       .def("__call__", &EstimatePropagatorCostBase::operator(), "edge"_a,
-           "from"_a, "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
+           "from_"_a, "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())  // (OptimizableGraph::Edge* edge, const
       // OptimizableGraph::VertexSet& from,
       // OptimizableGraph::Vertex* to_) -> double
@@ -40,7 +48,7 @@ void delcareEstimatePropagator(py::module_& m) {
       m, "EstimatePropagatorCost")
       .def(py::init<const SparseOptimizer&>(), "graph"_a,
            py::keep_alive<1, 2>())
-      .def("__call__", &EstimatePropagatorCost::operator(), "edge"_a, "from"_a,
+      .def("__call__", &EstimatePropagatorCost::operator(), "edge"_a, "from_"_a,
            "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())  // (OptimizableGraph::Edge* edge, const
                                     // OptimizableGraph::VertexSet& from,
@@ -52,7 +60,7 @@ void delcareEstimatePropagator(py::module_& m) {
       .def(py::init<const SparseOptimizer&>(), "graph"_a,
            py::keep_alive<1, 2>())
       .def("__call__", &EstimatePropagatorCostOdometry::operator(), "edge"_a,
-           "from"_a, "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
+           "from_"_a, "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())  // (OptimizableGraph::Edge* edge, const
                                     // OptimizableGraph::VertexSet& from,
                                     // OptimizableGraph::Vertex* to_) -> double
@@ -73,9 +81,13 @@ void delcareEstimatePropagator(py::module_& m) {
       cls, "EstimatePropagatorAdjacencyMapEntry")
       .def(py::init<>())
       .def("reset", &EstimatePropagator::AdjacencyMapEntry::reset)
-      .def("child", &EstimatePropagator::AdjacencyMapEntry::child)
+      .def("child", &EstimatePropagator::AdjacencyMapEntry::child,
+           py::sig("def child(self) -> "
+                   "g2opy.OptimizableGraph.OptimizableGraph_Vertex | None"))
       .def("parent", &EstimatePropagator::AdjacencyMapEntry::parent)
-      .def("edge", &EstimatePropagator::AdjacencyMapEntry::edge)
+      .def("edge", &EstimatePropagator::AdjacencyMapEntry::edge,
+           py::sig("def edge(self) -> "
+                   "g2opy.OptimizableGraph.OptimizableGraph_Edge | None"))
       .def("distance", &EstimatePropagator::AdjacencyMapEntry::distance)
       .def("frontier_level",
            &EstimatePropagator::AdjacencyMapEntry::frontierLevel);

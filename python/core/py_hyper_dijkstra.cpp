@@ -37,9 +37,12 @@ void delcareHyperDijkstra(py::module_& m) {
            "_distance"_a = std::numeric_limits<double>::max(),
            py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>())
-      .def("child", &HyperDijkstra::AdjacencyMapEntry::child)
-      .def("parent", &HyperDijkstra::AdjacencyMapEntry::parent)
-      .def("edge", &HyperDijkstra::AdjacencyMapEntry::edge)
+      .def("child", &HyperDijkstra::AdjacencyMapEntry::child,
+           py::sig("def child(self) -> g2opy.HyperGraph.Vertex | None"))
+      .def("parent", &HyperDijkstra::AdjacencyMapEntry::parent,
+           py::sig("def parent(self) -> g2opy.HyperGraph.Vertex | None"))
+      .def("edge", &HyperDijkstra::AdjacencyMapEntry::edge,
+           py::sig("def edge(self) -> g2opy.HyperGraph.Edge | None"))
       .def("distance", &HyperDijkstra::AdjacencyMapEntry::distance)
       .def("children", &HyperDijkstra::AdjacencyMapEntry::children);
 
@@ -89,7 +92,7 @@ void delcareHyperDijkstra(py::module_& m) {
 
   py::class_<UniformCostFunction, HyperDijkstra::CostFunction>(
       m, "UniformCostFunction")
-      .def("__call__", &UniformCostFunction::operator(), "edge"_a, "from"_a,
+      .def("__call__", &UniformCostFunction::operator(), "edge"_a, "from_"_a,
            "to"_a, py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
            py::keep_alive<1, 4>());
 }
