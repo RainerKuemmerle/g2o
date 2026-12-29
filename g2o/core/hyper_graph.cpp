@@ -168,6 +168,28 @@ bool HyperGraph::removeVertex(const std::shared_ptr<Vertex>& vertex) {
   return true;
 }
 
+size_t HyperGraph::removeVertices(const VertexSet& vertices) {
+  VertexSet present;
+  for (const auto& v : vertices) {
+    if (!v) continue;
+    auto it = vertices_.find(v->id());
+    if (it != vertices_.end() && it->second == v) present.insert(v);
+  }
+  if (present.empty()) return 0;
+  const auto isRemoved = [&present](const std::shared_ptr<Vertex>& v) {
+    return present.count(v) > 0;
+  };
+  for (auto e = edges_.begin(); e != edges_.end();) {
+    const auto& edgeVertices = (*e)->vertices();
+    if (std::any_of(edgeVertices.begin(), edgeVertices.end(), isRemoved))
+      e = edges_.erase(e);
+    else
+      ++e;
+  }
+  for (const auto& v : present) vertices_.erase(v->id());
+  return present.size();
+}
+
 bool HyperGraph::removeEdge(const std::shared_ptr<Edge>& e) {
   auto it = edges_.find(e);
   if (it == edges_.end()) return false;

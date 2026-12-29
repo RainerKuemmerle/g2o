@@ -120,7 +120,7 @@ if (found) {
 }
 ```
 
-Creating the look-up visits all the edges. Create it once before a loop and not for each vertex. For the same reason, `removeVertex()` visits all the edges of the graph.
+Creating the look-up visits all the edges. Create it once before a loop and not for each vertex. For the same reason, `removeVertex()` visits all the edges of the graph, use `removeVertices()` to remove several vertices.
 
 ### User data
 

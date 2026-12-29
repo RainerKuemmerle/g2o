@@ -1156,6 +1156,41 @@ TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
   optimizer_->computeInitialGuess();
 }
 
+TEST_F(GeneralGraphOperations, RemoveVerticesLikeRemoveVertex) {
+  auto single = g2o::internal::createOptimizerForTests();
+  g2o::SparseOptimizer batch;
+  for (g2o::SparseOptimizer* graph : {single.get(), &batch}) {
+    for (int i = 0; i < 6; ++i) {
+      auto v = std::make_shared<g2o::VertexSE2>();
+      v->setId(i);
+      graph->addVertex(v);
+      if (i == 0) continue;
+      auto e = std::make_shared<g2o::EdgeSE2>();
+      e->setVertex(0, graph->vertex(i - 1));
+      e->setVertex(1, v);
+      graph->addEdge(e);
+    }
+    graph->initializeOptimization();
+  }
+  for (const int id : {1, 2}) single->removeVertex(single->vertex(id));
+
+  // a vertex which is not in the graph is ignored
+  auto other = std::make_shared<g2o::VertexSE2>();
+  other->setId(4);
+  EXPECT_EQ(0U, batch.removeVertices({other, nullptr}));
+  EXPECT_THAT(batch.indexMapping(), SizeIs(6));
+  EXPECT_EQ(2U,
+            batch.removeVertices({batch.vertex(1), batch.vertex(2), other}));
+  EXPECT_THAT(batch.vertices(), SizeIs(single->vertices().size()));
+  EXPECT_THAT(batch.edges(), SizeIs(single->edges().size()));
+  EXPECT_THAT(batch.indexMapping(), IsEmpty());
+  EXPECT_THAT(single->indexMapping(), IsEmpty());
+  for (const auto& id_v : batch.vertices())
+    EXPECT_EQ(
+        -1, std::static_pointer_cast<g2o::OptimizableGraph::Vertex>(id_v.second)
+                ->hessianIndex());
+}
+
 namespace {
 //! a chain of SE2 poses with consecutive IDs
 void addChain(g2o::SparseOptimizer& graph, int firstId, int size) {

@@ -116,6 +116,7 @@ void declareHyperGraph(py::module_& m) {
   cls.def("create_vertex_edge_lookup", &HyperGraph::createVertexEdgeLookup);
   cls.def("remove_vertex", &HyperGraph::removeVertex,
           "v"_a);  // virtual, (Vertex*) -> bool
+  cls.def("remove_vertices", &HyperGraph::removeVertices, "vertices"_a);
   cls.def("remove_edge", &HyperGraph::removeEdge,
           "e"_a);                        // virtual, Edge* -> bool
   cls.def("clear", &HyperGraph::clear);  // virtual, ->void
