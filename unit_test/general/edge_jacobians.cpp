@@ -313,6 +313,20 @@ TEST(EdgeJacobians, SingleCallDefaultImplementation) {
   EXPECT_EQ(e.calls, "lr");
 }
 
+TEST(EdgeJacobians, SetJacobianOfIncompleteEdgeThrows) {
+  g2o::EdgeSE2 fixedSize;
+  g2o::MatrixX jacobian = g2o::MatrixX::Zero(3, 3);
+  EXPECT_THROW(fixedSize.setJacobian(0, jacobian), std::runtime_error);
+
+  VariableEdge variable;
+  variable.resize(2);
+  variable.setVertex(0, makeDynamicVertex(0, 2));
+  jacobian.setZero(2, 2);
+  // the vertex itself or another one is missing
+  EXPECT_THROW(variable.setJacobian(1, jacobian), std::runtime_error);
+  EXPECT_THROW(variable.setJacobian(0, jacobian), std::runtime_error);
+}
+
 TEST(EdgeJacobians, FixedSizedBinary) {
   auto e = makeEdge(makeVertex(0, 0.1, 0.2, 0.3), makeVertex(1, 1., 0.5, 0.2));
   EXPECT_EQ(e->jacobian(0).size(), 0);
