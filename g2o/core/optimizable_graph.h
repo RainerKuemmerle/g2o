@@ -513,6 +513,8 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
      * Makes side effect on the vertices of the graph by changing
      * the parameter vector b and the hessian blocks ii and jj.
      * The off diagonal block is accessed via _hessian.
+     * The blocks of the vertices and the edge have to be mapped to valid
+     * memory, see mapHessianMemory().
      */
     virtual void constructQuadraticForm() = 0;
 
@@ -524,6 +526,11 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
      * @param j index of the vertex j (j > i, upper triangular fashion)
      * @param rowMajor if true, will write in rowMajor order to the block. Since
      * EIGEN is columnMajor by default, this results in writing the transposed
+     *
+     * The memory belongs to the caller and the edge does not reset the mapping.
+     * A block mapped by a solver is only valid until the solver rebuilds the
+     * structure or is destroyed. A rebuild does not map the blocks of inactive
+     * edges or of fixed vertices again, they still refer to released memory.
      */
     virtual void mapHessianMemory(double* d, int i, int j, bool rowMajor) = 0;
 
@@ -540,6 +547,9 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
      * linearizeOplus(JacobianWorkspace&), constructQuadraticForm() and
      * releaseJacobians(). BaseFixedSizedEdge and BaseVariableSizedEdge need
      * only one further virtual call, linearizeOplus().
+     * As for constructQuadraticForm(), the Hessian blocks have to be valid: do
+     * not call this for an edge mapped by a solver which has been destroyed or
+     * has rebuilt the structure without mapping the edge again.
      */
     virtual void linearizeAndConstructQuadraticForm(
         JacobianWorkspace& jacobianWorkspace);
