@@ -15,29 +15,52 @@ class PyLinearSolver {
   std::unique_ptr<LinearSolverT> solver;
 
   PyLinearSolver() : solver(std::make_unique<LinearSolverT>()) {};
+
+  //! the solver, throws if a block solver already took ownership of it
+  LinearSolverT& get() {
+    if (!solver)
+      throw py::value_error(
+          "linear solver was already passed to a block solver");
+    return *solver;
+  }
+
+  std::unique_ptr<LinearSolverT> release() {
+    get();
+    return std::move(solver);
+  }
 };
+
+template <typename LinearSolverT, typename BlockSolverT>
+auto templatedPyLinearSolverWithoutOptions(py::module_& m,
+                                           const std::string& suffix) {
+  using CLS = PyLinearSolver<LinearSolverT, BlockSolverT>;
+
+  py::class_<CLS> cls(m, ("LinearSolver" + suffix).c_str());
+  cls.def(py::init<>());
+  return cls;
+}
+
+template <typename LinearSolverT, typename BlockSolverT>
+auto templatedPyLinearSolverWithoutOrdering(py::module_& m,
+                                            const std::string& suffix) {
+  using CLS = PyLinearSolver<LinearSolverT, BlockSolverT>;
+
+  auto cls = templatedPyLinearSolverWithoutOptions<LinearSolverT, BlockSolverT>(
+      m, suffix);
+  cls.def("set_write_debug",
+          [](CLS& ls, bool debug) { ls.get().setWriteDebug(debug); })
+      .def("write_debug", [](CLS& ls) { return ls.get().writeDebug(); });
+  return cls;
+}
 
 template <typename LinearSolverT, typename BlockSolverT>
 void templatedPyLinearSolver(py::module_& m, const std::string& suffix) {
   using CLS = PyLinearSolver<LinearSolverT, BlockSolverT>;
 
-  py::class_<CLS>(m, ("LinearSolver" + suffix).c_str())
-      .def(py::init<>())
-      .def("set_block_ordering",
-           [](CLS& ls, bool blockOrdering) {
-             ls.solver->setBlockOrdering(blockOrdering);
-           })
-      .def("set_write_debug",
-           [](CLS& ls, bool debug) { ls.solver->setWriteDebug(debug); })
-      .def("write_debug", [](CLS& ls) { return ls.solver->writeDebug(); });
-}
-
-template <typename LinearSolverT, typename BlockSolverT>
-void templatedPyLinearSolverWithoutOrdering(py::module_& m,
-                                            const std::string& suffix) {
-  using CLS = PyLinearSolver<LinearSolverT, BlockSolverT>;
-
-  py::class_<CLS>(m, ("LinearSolver" + suffix).c_str()).def(py::init<>());
+  templatedPyLinearSolverWithoutOrdering<LinearSolverT, BlockSolverT>(m, suffix)
+      .def("set_block_ordering", [](CLS& ls, bool blockOrdering) {
+        ls.get().setBlockOrdering(blockOrdering);
+      });
 }
 
 template <typename BlockSolverT>
@@ -47,38 +70,23 @@ class PyBlockSolver : public PyBlockSolverBase {
 
   using PoseMatrixType = typename BlockSolverT::PoseMatrixType;
 
-#if G2O_HAVE_CHOLMOD
+  template <typename LinearSolverT>
   explicit PyBlockSolver(
-      PyLinearSolver<g2o::LinearSolverCholmod<PoseMatrixType>, BlockSolverT>&
-          linearSolver)
-      : block_solver(
-            std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
-#endif
+      PyLinearSolver<LinearSolverT, BlockSolverT>& linearSolver)
+      : block_solver(std::make_unique<BlockSolverT>(linearSolver.release())) {};
 
-#if G2O_HAVE_CSPARSE
-  explicit PyBlockSolver(
-      PyLinearSolver<g2o::LinearSolverCSparse<PoseMatrixType>, BlockSolverT>&
-          linearSolver)
-      : block_solver(
-            std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
-#endif
+  //! the solver, throws if an algorithm already took ownership of it
+  BlockSolverT& get() {
+    if (!block_solver)
+      throw py::value_error(
+          "block solver was already passed to an optimization algorithm");
+    return *block_solver;
+  }
 
-  explicit PyBlockSolver(PyLinearSolver<g2o::LinearSolverEigen<PoseMatrixType>,
-                                        BlockSolverT>& linearSolver)
-      : block_solver(
-            std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
-
-  explicit PyBlockSolver(PyLinearSolver<g2o::LinearSolverDense<PoseMatrixType>,
-                                        BlockSolverT>& linearSolver)
-      : block_solver(
-            std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
-
-  explicit PyBlockSolver(PyLinearSolver<g2o::LinearSolverPCG<PoseMatrixType>,
-                                        BlockSolverT>& linearSolver)
-      : block_solver(
-            std::make_unique<BlockSolverT>(std::move(linearSolver.solver))) {};
-
-  std::unique_ptr<Solver> solver() override { return std::move(block_solver); };
+  std::unique_ptr<Solver> solver() override {
+    get();
+    return std::move(block_solver);
+  };
 };
 
 template <typename BlockSolverT>
@@ -86,7 +94,8 @@ void templatedPyBlockSolver(py::module_& m, const std::string& suffix) {
   using CLS = PyBlockSolver<BlockSolverT>;
   using PoseMatrixType = typename CLS::PoseMatrixType;
 
-  py::class_<CLS, PyBlockSolverBase>(m, ("BlockSolver" + suffix).c_str())
+  py::class_<CLS, PyBlockSolverBase> cls(m, ("BlockSolver" + suffix).c_str());
+  cls
 #if G2O_HAVE_CHOLMOD
       .def(py::init<PyLinearSolver<g2o::LinearSolverCholmod<PoseMatrixType>,
                                    BlockSolverT>&>())
@@ -102,9 +111,15 @@ void templatedPyBlockSolver(py::module_& m, const std::string& suffix) {
       .def(py::init<PyLinearSolver<g2o::LinearSolverPCG<PoseMatrixType>,
                                    BlockSolverT>&>())
       .def("set_write_debug",
-           [](CLS& ls, bool debug) { ls.block_solver->setWriteDebug(debug); })
-      .def("write_debug",
-           [](CLS& ls) { return ls.block_solver->writeDebug(); });
+           [](CLS& ls, bool debug) { ls.get().setWriteDebug(debug); })
+      .def("write_debug", [](CLS& ls) { return ls.get().writeDebug(); });
+
+  // only available for blocks of fixed size
+  if constexpr (PoseMatrixType::RowsAtCompileTime != Eigen::Dynamic) {
+    cls.def(
+        py::init<PyLinearSolver<g2o::LinearSolverBlockCholesky<PoseMatrixType>,
+                                BlockSolverT>&>());
+  }
 }
 
 }  // namespace
@@ -150,23 +165,33 @@ void declareBlockSolver(py::module_& m) {
   templatedPyLinearSolver<g2o::LinearSolverEigen<MatrixX>, BlockSolverX>(
       m, "EigenX");
 
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverDense<MatrixSE2>,
-                                         BlockSolver_3_2>(m, "DenseSE2");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverDense<MatrixSE3>,
-                                         BlockSolver_6_3>(m, "DenseSE3");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverDense<MatrixSim3>,
-                                         BlockSolver_7_3>(m, "DenseSim3");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverDense<MatrixX>,
-                                         BlockSolverX>(m, "DenseX");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverDense<MatrixSE2>,
+                                        BlockSolver_3_2>(m, "DenseSE2");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverDense<MatrixSE3>,
+                                        BlockSolver_6_3>(m, "DenseSE3");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverDense<MatrixSim3>,
+                                        BlockSolver_7_3>(m, "DenseSim3");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverDense<MatrixX>,
+                                        BlockSolverX>(m, "DenseX");
 
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverPCG<MatrixSE2>,
-                                         BlockSolver_3_2>(m, "PCGSE2");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverPCG<MatrixSE3>,
-                                         BlockSolver_6_3>(m, "PCGSE3");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverPCG<MatrixSim3>,
-                                         BlockSolver_7_3>(m, "PCGSim3");
-  templatedPyLinearSolverWithoutOrdering<g2o::LinearSolverPCG<MatrixX>,
-                                         BlockSolverX>(m, "PCGX");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverPCG<MatrixSE2>,
+                                        BlockSolver_3_2>(m, "PCGSE2");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverPCG<MatrixSE3>,
+                                        BlockSolver_6_3>(m, "PCGSE3");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverPCG<MatrixSim3>,
+                                        BlockSolver_7_3>(m, "PCGSim3");
+  templatedPyLinearSolverWithoutOptions<g2o::LinearSolverPCG<MatrixX>,
+                                        BlockSolverX>(m, "PCGX");
+
+  templatedPyLinearSolverWithoutOrdering<
+      g2o::LinearSolverBlockCholesky<MatrixSE2>, BlockSolver_3_2>(
+      m, "BlockCholeskySE2");
+  templatedPyLinearSolverWithoutOrdering<
+      g2o::LinearSolverBlockCholesky<MatrixSE3>, BlockSolver_6_3>(
+      m, "BlockCholeskySE3");
+  templatedPyLinearSolverWithoutOrdering<
+      g2o::LinearSolverBlockCholesky<MatrixSim3>, BlockSolver_7_3>(
+      m, "BlockCholeskySim3");
 
   templatedPyBlockSolver<BlockSolver_3_2>(m, "SE2");
   templatedPyBlockSolver<BlockSolver_6_3>(m, "SE3");
