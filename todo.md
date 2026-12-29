@@ -26,7 +26,7 @@
 [ ] use cmakedefine01 for compile flags in config
 [ ] add test for setData / getData on the graph
 [ ] Use FakeDependency in Traits
-[ ] wrap abstract graph to python and update save wrapper
+[x] wrap abstract graph to python and update save wrapper
 [x] CPack config
 [x] Create parameter type for ParameterCamera to support load/save
 [x] Refactor Data container. Can it be a container instead of linked list?
