@@ -208,7 +208,7 @@ bool BaseVariableSizedEdge<D, E>::ensureJacobiansMapped() {
   bool match = true;
   for (size_t i = 0; match && i < vertices_.size(); ++i) {
     const OptimizableGraph::Vertex* v = vertexRaw(i);
-    match = v && jacobianOplus_[i].data() &&
+    match = v != nullptr && jacobianOplus_[i].data() != nullptr &&
             jacobianOplus_[i].rows() == (D < 0 ? dimension_ : D) &&
             jacobianOplus_[i].cols() == v->dimension();
   }
