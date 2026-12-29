@@ -1,11 +1,14 @@
 #pragma once
 
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <unordered_set>
 
 #include "g2opy.h"
+#include "nanobind/ndarray.h"
+#include "python/detail/jacobians.h"
 #include "python/trampoline/py_edge_trampoline.h"
 
 #include "g2o/core/base_binary_edge.h"
@@ -115,15 +118,9 @@ class Registry {
     }
     registered_edges_.insert(binary_edge_name);
 
-    py::class_<CLS, BaseFixedSizedEdge<D, E, VertexXi>>(
-        private_mod_, binary_edge_name.c_str())
-        .def_prop_rw(
-            "jacobian_oplus_xi",
-            [](CLS& cls) { return cls.template jacobianOplusXn<0>(); },
-            [](CLS& cls, py::DRef<MatrixX> m) {
-              cls.template jacobianOplusXn<0>() = m;
-            })  // -> JacobianXiOplusType&
-        ;
+    py::class_<CLS, BaseFixedSizedEdge<D, E, VertexXi>> cls(
+        private_mod_, binary_edge_name.c_str());
+    defJacobianOplus(cls, "jacobian_oplus_xi", 0);  // -> JacobianXiOplusType&
   }
 
   template <int D, typename E, typename VertexXi, typename VertexXj>
@@ -147,21 +144,10 @@ class Registry {
     }
     registered_edges_.insert(binary_edge_name);
 
-    py::class_<CLS, BaseFixedSizedEdge<D, E, VertexXi, VertexXj>>(
-        private_mod_, binary_edge_name.c_str())
-        .def_prop_rw(
-            "jacobian_oplus_xi",
-            [](CLS& cls) { return cls.template jacobianOplusXn<0>(); },
-            [](CLS& cls, py::DRef<MatrixX> m) {
-              cls.template jacobianOplusXn<0>() = m;
-            })  // -> JacobianXiOplusType&
-        .def_prop_rw(
-            "jacobian_oplus_xj",
-            [](const CLS& cls) { return cls.template jacobianOplusXn<1>(); },
-            [](CLS& cls, py::DRef<MatrixX> m) {
-              cls.template jacobianOplusXn<1>() = m;
-            })  //-> JacobianXjOplusType&;
-        ;
+    py::class_<CLS, BaseFixedSizedEdge<D, E, VertexXi, VertexXj>> cls(
+        private_mod_, binary_edge_name.c_str());
+    defJacobianOplus(cls, "jacobian_oplus_xi", 0);  // -> JacobianXiOplusType&
+    defJacobianOplus(cls, "jacobian_oplus_xj", 1);  // -> JacobianXjOplusType&
   }
 
   template <int D, typename E, typename VertexXi, typename VertexXj,
@@ -196,15 +182,17 @@ class Registry {
     py::class_<CLS, BaseEdge<D, E>>(private_mod_,
                                     base_fixed_size_edge_name.c_str())
         // abstract class type ..."
-        .def("linearize_oplus",
-             static_cast<void (CLS::*)()>(&CLS::linearizeOplus))
+        .def("linearize_oplus", &linearizeOplus<CLS>)
         .def("jacobian", &CLS::jacobian, "vertex_index"_a)  // int -> Matrix
         .def(
             "create_vertex",
-            [](CLS& cls, int i) { return cls.createVertex(i); }, "i"_a)
+            [](CLS& cls, int i) { return cls.createVertex(i); }, "i"_a,
+            py::sig("def create_vertex(self, i: int) -> "
+                    "g2opy.OptimizableGraph.OptimizableGraph_Vertex | None"))
         .def(
             "set_jacobian",
             [](CLS& cls, int vertex_index, const py::DRef<const MatrixX>& m) {
+              checkJacobian(cls, vertex_index, m.rows(), m.cols());
               MatrixX jacobian = m;
               cls.setJacobian(vertex_index, jacobian);
             },
@@ -231,11 +219,16 @@ class Registry {
 
     py::class_<CLS, BaseEdge<D, E>>(private_mod_,
                                     base_variable_edge_name.str().c_str())
-        .def("linearize_oplus",
-             static_cast<void (CLS::*)()>(&CLS::linearizeOplus))
+        .def("linearize_oplus", &linearizeOplus<CLS>)
         .def("jacobian", &CLS::jacobian, "vertex_index"_a)  // int -> Matrix
-        .def("set_jacobian", &CLS::setJacobian, "vertex_index"_a,
-             "jacobian"_a)  // int, Matrix ->
+        .def(
+            "set_jacobian",
+            [](CLS& cls, int vertex_index, const py::DRef<const MatrixX>& m) {
+              checkJacobian(cls, vertex_index, m.rows(), m.cols());
+              MatrixX jacobian = m;
+              cls.setJacobian(vertex_index, jacobian);
+            },
+            "vertex_index"_a, "jacobian"_a)  // int, Matrix ->
         ;
   }
 
@@ -268,6 +261,9 @@ class Registry {
         .def(
             "set_information",
             [](CLS& edge, const py::DRef<const MatrixX>& info) {
+              const Eigen::Index dim = edge.dimension();
+              if (dim > 0 && (info.rows() != dim || info.cols() != dim))
+                throwShape("information", dim, dim, info.rows(), info.cols());
               edge.setInformation(info);
             },
             "information"_a)  // InformationType ->
@@ -279,10 +275,7 @@ class Registry {
              py::keep_alive<1, 2>())  // E ->
 
         .def("rank", &CLS::rank)  // -> int
-        .def("initial_estimate",
-             &CLS::initialEstimate)  // (const OptimizableGraph::VertexSet&,
-                                     // OptimizableGraph::Vertex*) ->
-        ;
+        .def("initial_estimate", &CLS::initialEstimate, "from_"_a, "to"_a);
 
     if constexpr (D == -1) {
       base_edge.def("set_dimension", [](CLS& e, int d) { e.setDimension(d); });
@@ -290,6 +283,69 @@ class Registry {
   }
 
  protected:
+  [[noreturn]] static void throwShape(const char* name, Eigen::Index rows,
+                                      Eigen::Index cols, Eigen::Index got_rows,
+                                      Eigen::Index got_cols) {
+    std::stringstream msg;
+    msg << name << " has to be " << rows << "x" << cols << ", got " << got_rows
+        << "x" << got_cols;
+    throw py::value_error(msg.str().c_str());
+  }
+
+  /**
+   * Within linearize_oplus(), i.e., called by super(), write into the memory
+   * which is mapped. Otherwise compute into the workspace of the edge.
+   */
+  template <typename EdgeT>
+  static void linearizeOplus(EdgeT& edge) {
+    const auto* state = dynamic_cast<const PyEdgeState*>(&edge);
+    if (state && state->inLinearize)
+      edge.linearizeOplus();
+    else
+      computeJacobians(edge);
+  }
+
+  /**
+   * Property for the Jacobian of one vertex. The getter returns a read-only
+   * copy, as the memory of the Jacobians is only temporarily mapped.
+   */
+  template <typename Class>
+  static void defJacobianOplus(Class& cls, const char* name, int i) {
+    using CLS = typename Class::Type;
+    cls.def_prop_rw(
+        name,
+        [i](const CLS& edge) {
+          auto* copy = new MatrixX(edge.jacobian(i));
+          py::capsule owner(
+              copy, [](void* p) noexcept { delete static_cast<MatrixX*>(p); });
+          return py::ndarray<py::numpy, const double, py::ndim<2>,
+                             py::f_contig>(copy->data(),
+                                           {static_cast<size_t>(copy->rows()),
+                                            static_cast<size_t>(copy->cols())},
+                                           owner);
+        },
+        [i](CLS& edge, const py::DRef<const MatrixX>& m) {
+          checkJacobian(edge, i, m.rows(), m.cols());
+          MatrixX jacobian = m;
+          edge.setJacobian(i, jacobian);
+        },
+        // the copy has its own owner
+        py::for_getter(py::rv_policy::automatic));
+  }
+
+  //! throws instead of running into an assertion or writing out of bounds
+  template <typename EdgeT>
+  static void checkJacobian(const EdgeT& edge, int i, Eigen::Index rows,
+                            Eigen::Index cols) {
+    if (i < 0 || static_cast<size_t>(i) >= edge.vertices().size())
+      throw py::index_error("vertex index out of range");
+    const auto* v =
+        static_cast<const OptimizableGraph::Vertex*>(edge.vertices()[i].get());
+    if (!v) throw py::value_error("vertex of the edge is not set");
+    if (rows != edge.dimension() || cols != v->dimension())
+      throwShape("jacobian", edge.dimension(), v->dimension(), rows, cols);
+  }
+
   py::module_& mod_;
   py::module_ private_mod_;
 

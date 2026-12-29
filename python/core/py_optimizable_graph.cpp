@@ -1,6 +1,11 @@
 #include "py_optimizable_graph.h"
 
+#include <filesystem>
+#include <fstream>
+
 #include "g2opy.h"
+#include "nanobind/stl/filesystem.h"
+#include "python/detail/jacobians.h"
 
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/hyper_graph_action.h"  // IWYU pragma: keep
@@ -11,6 +16,15 @@
 
 namespace g2o {
 class ParameterContainer;
+
+namespace {
+std::ofstream openOutput(const std::filesystem::path& filename,
+                         io::Format format) {
+  return std::ofstream(filename, format == io::Format::kBinary
+                                     ? std::ios::out | std::ios::binary
+                                     : std::ios::out);
+}
+}  // namespace
 
 void declareOptimizableGraph(py::module_& m) {
   using CLS = OptimizableGraph;
@@ -131,19 +145,23 @@ void declareOptimizableGraph(py::module_& m) {
            &CLS::Edge::minimalMeasurementDimension)
       .def("construct_quadratic_form", &CLS::Edge::constructQuadraticForm)
       .def("compute_error", &CLS::Edge::computeError)
+      .def("compute_jacobians", &detail::computeJacobians,
+           "Compute the Jacobians outside of an optimization into a workspace "
+           "owned by the edge")
       .def("all_vertices_fixed", &CLS::Edge::allVerticesFixed)
 
       .def("set_measurement_from_state",
-           &CLS::Edge::setMeasurementFromState)        // -> bool
-      .def("robust_kernel", &CLS::Edge::robustKernel)  // -> RobustKernelPtr
+           &CLS::Edge::setMeasurementFromState)  // -> bool
+      .def("robust_kernel", &CLS::Edge::robustKernel,
+           py::sig("def robust_kernel(self) -> BaseRobustKernel | None"))
       .def("set_robust_kernel", &CLS::Edge::setRobustKernel, "ptr"_a,
            py::keep_alive<1, 2>())  // RobustKernel* -> void
 
       .def("initial_estimate_possible", &CLS::Edge::initialEstimatePossible,
-           "from"_a,
+           "from_"_a,
            "to"_a)  // (const OptimizableGraph::VertexSet&,
                     // OptimizableGraph::VertexSet&) -> double
-      .def("initial_estimate", &CLS::Edge::initialEstimate, "from"_a, "to"_a)
+      .def("initial_estimate", &CLS::Edge::initialEstimate, "from_"_a, "to"_a)
       .def("map_hessian_memory", &CLS::Edge::mapHessianMemory, "d"_a, "i"_a,
            "j"_a, "row_mayor"_a)
 
@@ -156,7 +174,8 @@ void declareOptimizableGraph(py::module_& m) {
 
       .def("set_parameter_id", &CLS::Edge::setParameterId, "arg_num"_a,
            "param_id"_a)  // (int, int) -> bool
-      .def("parameter", &CLS::Edge::parameter)
+      .def("parameter", &CLS::Edge::parameter,
+           py::sig("def parameter(self, arg: int, /) -> Parameter | None"))
       .def("num_parameters", &CLS::Edge::numParameters)
       .def("param_ids", &CLS::Edge::parameterIds);
 
@@ -165,7 +184,9 @@ void declareOptimizableGraph(py::module_& m) {
       "vertex",
       static_cast<std::shared_ptr<CLS::Vertex> (CLS::*)(HyperGraph::IdType)>(
           &CLS::vertex),
-      "id"_a);  // int -> Vertex*
+      "id"_a,
+      py::sig("def vertex(self, id: int) -> "
+              "g2opy.OptimizableGraph.OptimizableGraph_Vertex | None"));
 
   cls.def("add_vertex",
           static_cast<bool (CLS::*)(const std::shared_ptr<HyperGraph::Vertex>&,
@@ -217,13 +238,36 @@ void declareOptimizableGraph(py::module_& m) {
   cls.def("pop", static_cast<void (CLS::*)()>(&CLS::pop));
   cls.def("discard_top", static_cast<void (CLS::*)()>(&CLS::discardTop));
 
-  cls.def("load",
-          static_cast<bool (CLS::*)(const char*, io::Format)>(&CLS::load),
-          "filename"_a, "format"_a = io::Format::kG2O);
-  cls.def("save",
-          static_cast<bool (CLS::*)(const char*, io::Format, int) const>(
-              &CLS::save),
-          "filename"_a, "format"_a = io::Format::kG2O, "level"_a = 0);
+  cls.def(
+      "load",
+      [](CLS& graph, const std::filesystem::path& filename, io::Format format) {
+        return graph.load(filename.string().c_str(), format);
+      },
+      "filename"_a, "format"_a = io::Format::kG2O);
+  cls.def(
+      "save",
+      [](const CLS& graph, const std::filesystem::path& filename,
+         io::Format format, int level) {
+        return graph.save(filename.string().c_str(), format, level);
+      },
+      "filename"_a, "format"_a = io::Format::kG2O, "level"_a = 0);
+  cls.def(
+      "save_subset",
+      [](CLS& graph, const std::filesystem::path& filename,
+         HyperGraph::VertexSet& vset, io::Format format, int level) {
+        std::ofstream ofs = openOutput(filename, format);
+        return ofs && graph.saveSubset(ofs, vset, format, level) &&
+               ofs.flush().good();
+      },
+      "filename"_a, "vset"_a, "format"_a = io::Format::kG2O, "level"_a = 0);
+  cls.def(
+      "save_subset",
+      [](CLS& graph, const std::filesystem::path& filename,
+         HyperGraph::EdgeSet& eset, io::Format format) {
+        std::ofstream ofs = openOutput(filename, format);
+        return ofs && graph.saveSubset(ofs, eset, format) && ofs.flush().good();
+      },
+      "filename"_a, "eset"_a, "format"_a = io::Format::kG2O);
 
   cls.def("set_fixed", &CLS::setFixed, "vset"_a, "fixes"_a,
           py::keep_alive<1, 2>());  // (HyperGraph::VertexSet&, bool) -> void
@@ -231,8 +275,8 @@ void declareOptimizableGraph(py::module_& m) {
   cls.def("clear_parameters", &CLS::clearParameters);
   cls.def("add_parameter", &CLS::addParameter, "p"_a,
           py::keep_alive<1, 2>());  // Parameter* -> bool
-  cls.def("parameter", &CLS::parameter,
-          "id"_a);  // int -> Parameter*
+  cls.def("parameter", &CLS::parameter, "id"_a,
+          py::sig("def parameter(self, id: int) -> Parameter | None"));
   cls.def(
       "parameters",
       [](CLS& self) -> ParameterContainer& { return self.parameters(); },
