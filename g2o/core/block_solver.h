@@ -697,10 +697,10 @@ bool BlockSolver<Traits>::buildSystem() {
         jacobianWorkspace) if (optimizer_->activeEdges().size() > 100)
 #endif
   for (const auto& e : optimizer_->activeEdges()) {
-    e->linearizeOplus(
-        jacobianWorkspace);  // jacobian of the nodes' oplus (manifold)
-    e->constructQuadraticForm();
+    // Jacobians of the nodes' oplus (manifold) and the Hessian blocks
+    e->linearizeAndConstructQuadraticForm(jacobianWorkspace);
 #ifndef NDEBUG
+    // the workspace still holds the Jacobians, although they are released
     for (size_t i = 0; i < e->vertices().size(); ++i) {
       auto v = std::static_pointer_cast<const OptimizableGraph::Vertex>(
           e->vertex(i));

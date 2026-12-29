@@ -114,8 +114,7 @@ int SparseOptimizerOnline::optimize(int iterations, bool online) {
     // linearize the constraints and update the Hessian
     for (const auto& newEdge : *newEdges) {
       auto* e = static_cast<OptimizableGraph::Edge*>(newEdge.get());
-      e->linearizeOplus(jacobianWorkspace());
-      e->constructQuadraticForm();
+      e->linearizeAndConstructQuadraticForm(jacobianWorkspace());
     }
     // update the b vector
     for (auto* v : indexMapping()) {

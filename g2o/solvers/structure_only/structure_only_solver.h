@@ -133,8 +133,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
 
             // build the matrix
             e->computeError();
-            e->linearizeOplus(auxWorkspace);
-            e->constructQuadraticForm();
+            e->linearizeAndConstructQuadraticForm(auxWorkspace);
 
             // Restore frame's initial fixed() values
             for (size_t k = 0; k < e->vertices().size(); ++k) {
