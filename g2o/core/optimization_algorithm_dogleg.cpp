@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -120,9 +121,14 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
   auxVector_.setZero();
   blockSolver.multiplyHessian(auxVector_.data(), solver_.b());
   const double bNormSquared = b.squaredNorm();
-  const double alpha = bNormSquared / auxVector_.dot(b);
+  const double curvature = auxVector_.dot(b);
 
-  hsd_ = alpha * b;
+  if (bNormSquared == 0.)
+    hsd_.setZero();
+  else if (curvature > 0.)
+    hsd_ = (bNormSquared / curvature) * b;
+  else  // H is not positive definite, no minimum along b, leave the region
+    hsd_ = (2. * delta_ / std::sqrt(bNormSquared)) * b;
   const double hsdNorm = hsd_.norm();
   double hgnNorm = -1.;
 
@@ -201,6 +207,10 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
     auxVector_.setZero();
     blockSolver.multiplyHessian(auxVector_.data(), hdl_.data());
     double linearGain = (2. * b.dot(hdl_)) - (auxVector_.dot(hdl_));
+    // chi2 cannot resolve a gain which is this small
+    const bool negligibleGain =
+        std::fabs(linearGain) <=
+        std::numeric_limits<double>::epsilon() * std::fabs(currentChi);
 
     // apply the update and see what happens
     optimizer_->push();
@@ -215,6 +225,8 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
       goodStep = true;
     } else {  // recover previous state
       optimizer_->pop();
+      // shorter steps gain even less, keep the trust region as it is
+      if (negligibleGain) break;
     }
 
     // update trust region based on the step quality
