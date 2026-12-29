@@ -31,6 +31,7 @@
 #include "gtest/gtest.h"
 
 #include "g2o/core/base_fixed_sized_edge.h"
+#include "g2o/core/optimizable_graph.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/stuff/sampler.h"
 #include "g2o/types/sba/edge_project_xyz2uv.h"
@@ -175,6 +176,18 @@ TEST_F(StructureOnlySolverTest3D, InitializationTest) {
   for (const auto& v : point_vertices_) {
     EXPECT_TRUE(v->marginalized());
   }
+}
+
+// the memory used by the solver must not stay mapped
+TEST_F(StructureOnlySolverTest3D, DoesNotLeaveHessianMapped) {
+  AddPoint3DWithObservations(g2o::Vector3(0.5, 0.0, 3.0));
+  g2o::StructureOnlySolver<3> solver;
+  solver.setOptimizer(optimizer_.get());
+  ASSERT_TRUE(optimizer_->initializeOptimization());
+  g2o::OptimizableGraph::VertexContainer points(point_vertices_.begin(),
+                                                point_vertices_.end());
+  solver.calc(points, 2);
+  EXPECT_EQ(nullptr, points[0]->hessianData());
 }
 
 /**

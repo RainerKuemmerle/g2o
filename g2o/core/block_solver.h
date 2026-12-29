@@ -190,11 +190,19 @@ class BlockSolver : public BlockSolverBase {
 
   void deallocate();
 
+  //! remember the memory the vertex has been mapped to
+  void trackMappedVertex(const std::shared_ptr<OptimizableGraph::Vertex>& v);
+  //! detach the vertices from our memory before it is released
+  void unmapVertices();
   //! false if x contains NaN or Inf, i.e., solving failed
   [[nodiscard]] bool solutionIsFinite() const {
     return VectorX::ConstMapType(x_.get(), sizePoses_ + sizeLandmarks_)
         .allFinite();
   }
+
+  // the vertices may be destroyed before the solver, hence weak pointers
+  std::vector<std::pair<std::weak_ptr<OptimizableGraph::Vertex>, double*>>
+      mappedVertices_;
 
   std::unique_ptr<SparseBlockMatrix<PoseMatrixType>> Hpp_;
   std::unique_ptr<SparseBlockMatrix<LandmarkMatrixType>> Hll_;
@@ -269,7 +277,24 @@ void BlockSolver<Traits>::resize(int* blockPoseIndices, int numPoseBlocks,
 }
 
 template <typename Traits>
+void BlockSolver<Traits>::trackMappedVertex(
+    const std::shared_ptr<OptimizableGraph::Vertex>& v) {
+  mappedVertices_.emplace_back(v, v->hessianData());
+}
+
+template <typename Traits>
+void BlockSolver<Traits>::unmapVertices() {
+  for (const auto& [weakVertex, data] : mappedVertices_) {
+    auto v = weakVertex.lock();
+    // the vertex might have been mapped somewhere else in the meantime
+    if (v && v->hessianData() == data) v->mapHessianMemory(nullptr);
+  }
+  mappedVertices_.clear();
+}
+
+template <typename Traits>
 void BlockSolver<Traits>::deallocate() {
+  unmapVertices();
   Hpp_.reset();
   Hll_.reset();
   Hpl_.reset();
@@ -283,7 +308,9 @@ void BlockSolver<Traits>::deallocate() {
 }
 
 template <typename Traits>
-BlockSolver<Traits>::~BlockSolver() = default;
+BlockSolver<Traits>::~BlockSolver() {
+  unmapVertices();
+}
 
 template <typename Traits>
 bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
@@ -336,6 +363,9 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
     }
   }
   assert(poseIdx == numPoses_ && landmarkIdx == numLandmarks_);
+  mappedVertices_.reserve(optimizer_->indexMapping().size());
+  for (const auto& v : optimizer_->activeVertices())
+    if (v->hessianIndex() >= 0) trackMappedVertex(v);
 
   // temporary structures for building the pattern of the Schur complement
   std::unique_ptr<SparseBlockMatrixHashMap<PoseMatrixType>> schurMatrixLookup;
@@ -458,6 +488,8 @@ bool BlockSolver<Traits>::updateStructure(
       int ind = v->hessianIndex();
       PoseMatrixType* m = Hpp_->block(ind, ind, true);
       v->mapHessianMemory(m->data());
+      trackMappedVertex(
+          std::static_pointer_cast<OptimizableGraph::Vertex>(vit));
     } else {
       G2O_ERROR("updateStructure(): Schur not supported");
       abort();

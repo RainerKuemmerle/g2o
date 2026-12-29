@@ -147,8 +147,9 @@ CacheContainer& OptimizableGraph::Vertex::cacheContainer() {
 }
 
 MatrixX::MapType OptimizableGraph::Vertex::hessianMap() const {
-  const int dim = dimension();
-  return MatrixN<Eigen::Dynamic>::MapType(hessianData(), dim, dim);
+  double* data = hessianData();
+  const int dim = data ? dimension() : 0;  // empty if not mapped
+  return MatrixN<Eigen::Dynamic>::MapType(data, dim, dim);
 }
 
 VectorX::MapType OptimizableGraph::Vertex::bMap() const {

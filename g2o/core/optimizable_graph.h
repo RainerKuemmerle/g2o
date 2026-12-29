@@ -142,10 +142,11 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     Vertex();
     ~Vertex() override;
 
-    //! get the mapped memory of the hessian matrix
+    //! get the mapped memory of the hessian matrix, nullptr if not mapped
     [[nodiscard]] virtual double* hessianData() const = 0;
 
-    //! return a map of the mapped Hessian
+    //! return a map of the Hessian, empty if not mapped. Valid until the solver
+    //! rebuilds the structure or is destroyed.
     [[nodiscard]] MatrixX::MapType hessianMap() const;
 
     /** maps the internal matrix to some external memory location */
