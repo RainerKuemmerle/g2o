@@ -74,6 +74,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Simulator: `Simulator3D` ignored the seed for some random numbers, moved by an uninitialized translation when turning at the border, and `sampleGaussian()` mixed values of different generators.
 - `StructureOnlySolver` accessed invalid memory for edges with more than two vertices.
 - Edges which are not active, e.g., on another level, added blocks to the Schur complement, which slowed down solving.
+- `findActiveEdge()` and `findActiveVertex()` missed elements after `updateInitialization()`.
 - `computeInitialGuess()` used priors which are not active, and `StructureOnlySolver` set as the algorithm of an optimizer used edges which are not active.
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
