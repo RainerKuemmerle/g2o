@@ -26,9 +26,11 @@ void declareTypesSixDofExpmap(detail::Registry& registry) {
 
   py::class_<CameraParameters, Parameter>(registry.mod(), "CameraParameters")
       .def(py::init<>())
-      .def(py::new_([](double f, const py::DRef<const Vector2>& p, double b) {
-        return new CameraParameters(f, p, b);
-      }))
+      .def(
+          "__init__",
+          [](CameraParameters* self, double f, const py::DRef<const Vector2>& p,
+             double b) { new (self) CameraParameters(f, p, b); },
+          "focal_length"_a, "principle_point"_a, "baseline"_a)
       .def("cam_map", &CameraParameters::cam_map, "trans_xyz"_a)
       .def("stereocam_uvu_map", &CameraParameters::stereocam_uvu_map,
            "trans_xyz"_a);
