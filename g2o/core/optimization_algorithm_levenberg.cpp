@@ -116,6 +116,10 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
   if (globalStats) {
     globalStats->timeQuadraticForm = get_monotonic_time() - t;
   }
+  // damping cannot repair NaN, keep the current estimate
+  if (std::isnan(currentChi) ||
+      !VectorX::ConstMapType(solver_.b(), solver_.vectorSize()).allFinite())
+    return kFail;
 
   const bool diagonalDamping = damping_->value() == Damping::kDiagonal;
   if (diagonalDamping) {
@@ -162,7 +166,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
       globalStats->timeLinearSolution += get_monotonic_time() - t;
       t = get_monotonic_time();
     }
-    optimizer_->update(solver_.x());
+    if (ok2) optimizer_->update(solver_.x());
     if (globalStats) {
       globalStats->timeUpdate = get_monotonic_time() - t;
     }
@@ -195,7 +199,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
       if (!std::isfinite(currentLambda_)) break;
     }
     qmax++;
-  } while (rho < 0 && qmax < maxTrialsAfterFailure_->value() &&
+  } while (!(rho >= 0) && qmax < maxTrialsAfterFailure_->value() &&
            !optimizer_->terminate());
 
   if (qmax == maxTrialsAfterFailure_->value() || rho == 0 ||

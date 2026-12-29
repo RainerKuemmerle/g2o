@@ -89,7 +89,8 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
       globalStats->timeNumericDecomposition = get_monotonic_time() - t;
       globalStats->choleskyNNZ = scalarNonZeros();
     }
-    return true;
+    // NaN in b is not detected by the decomposition
+    return VectorX::ConstMapType(x, scalarIndex(size_)).allFinite();
   }
 
  protected:

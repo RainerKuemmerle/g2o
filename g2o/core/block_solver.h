@@ -190,6 +190,12 @@ class BlockSolver : public BlockSolverBase {
 
   void deallocate();
 
+  //! false if x contains NaN or Inf, i.e., solving failed
+  [[nodiscard]] bool solutionIsFinite() const {
+    return VectorX::ConstMapType(x_.get(), sizePoses_ + sizeLandmarks_)
+        .allFinite();
+  }
+
   std::unique_ptr<SparseBlockMatrix<PoseMatrixType>> Hpp_;
   std::unique_ptr<SparseBlockMatrix<LandmarkMatrixType>> Hll_;
   std::unique_ptr<SparseBlockMatrix<PoseLandmarkMatrixType>> Hpl_;
@@ -580,7 +586,7 @@ bool BlockSolver<Traits>::solve() {
       globalStats->hessianDimension = globalStats->hessianPoseDimension =
           Hpp_->cols();
     }
-    return ok;
+    return ok && solutionIsFinite();
   }
 
   // schur thing
@@ -639,7 +645,7 @@ bool BlockSolver<Traits>::solve() {
   DInvSchur_->multiply(xl, cl);
   //_DInvSchur->rightMultiply(xl,cl);
 
-  return true;
+  return solutionIsFinite();
 }
 
 template <typename Traits>

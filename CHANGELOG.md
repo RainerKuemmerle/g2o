@@ -39,6 +39,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
 - The sparse Cholesky solvers compare several orderings of the blocks if the decomposition is expensive, which reduces the fill-in.
+- The linear solvers and the block solver report a failure if the solution is not finite, e.g., due to NaN or a singular landmark. PCG also fails for a matrix which is not positive definite. The algorithms keep the estimate.
 
 ### Fixed
 
@@ -86,3 +87,4 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.
 - The optimization crashed if all poses were fixed and only marginalized vertices were left.
+- Levenberg-Marquardt and Dogleg did not shorten a step which led to an error of NaN.

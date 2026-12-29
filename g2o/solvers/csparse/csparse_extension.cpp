@@ -130,7 +130,8 @@ csn* cs_chol_workspace(const cs* A, const css* S, int* cin, double* xin) {
       Lx[p] = lki;
     }
     /* --- Compute L(k,k) ----------------------------------------------- */
-    if (d <= 0) return (cs_ndone(N, E, nullptr, nullptr, 0)); /* not pos def */
+    if (!(d > 0)) /* not pos def, or NaN */
+      return (cs_ndone(N, E, nullptr, nullptr, 0));
     p = c[k]++;
     Li[p] = k; /* store L(k,k) = sqrt (d) in column k */
     Lx[p] = sqrt(d);

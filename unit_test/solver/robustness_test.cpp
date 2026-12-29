@@ -24,6 +24,8 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,6 +51,7 @@
 #ifdef G2O_HAVE_CHOLMOD
 #include "g2o/solvers/cholmod/linear_solver_cholmod.h"
 #endif
+#include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_pointxy.h"
 #include "g2o/types/slam2d/se2.h"
 #include "g2o/types/slam2d/vertex_point_xy.h"
@@ -76,6 +79,16 @@ using LinearSolvers = ::testing::Types<
     Solvers<g2o::LinearSolverEigen>, Solvers<g2o::LinearSolverBlockCholesky>,
     Solvers<g2o::LinearSolverDense>, Solvers<g2o::LinearSolverPCG>>;
 
+//! error becomes NaN if the second vertex moves further than 0.5 in x
+class EdgeNanFarAway : public g2o::EdgeSE2 {
+ public:
+  void computeError() override {
+    g2o::EdgeSE2::computeError();
+    if (vertexXnRaw<1>()->estimate().translation().x() > 0.5)
+      error_[0] = std::numeric_limits<double>::quiet_NaN();
+  }
+};
+
 std::shared_ptr<g2o::VertexSE2> addPose(g2o::SparseOptimizer& optimizer, int id,
                                         const g2o::SE2& estimate, bool fixed) {
   auto v = std::make_shared<g2o::VertexSE2>();
@@ -84,6 +97,18 @@ std::shared_ptr<g2o::VertexSE2> addPose(g2o::SparseOptimizer& optimizer, int id,
   v->setFixed(fixed);
   optimizer.addVertex(v);
   return v;
+}
+
+template <typename Edge = g2o::EdgeSE2>
+std::shared_ptr<Edge> addOdometry(g2o::SparseOptimizer& optimizer, int from,
+                                  int to, double information = 1.) {
+  auto e = std::make_shared<Edge>();
+  e->setVertex(0, optimizer.vertex(from));
+  e->setVertex(1, optimizer.vertex(to));
+  e->setMeasurement(g2o::SE2(1, 0, 0));
+  e->setInformation(information * g2o::Matrix3::Identity());
+  optimizer.addEdge(e);
+  return e;
 }
 
 template <typename T>
@@ -136,6 +161,120 @@ TYPED_TEST(Robustness, AllPosesFixed) {
         covariance, g2o::SparseOptimizer::VertexContainer{}));
     EXPECT_FALSE(optimizer.computeMarginals(covariance, landmarks[0].get()));
   }
+}
+
+TYPED_TEST(Robustness, NanIsAFailure) {
+  // with and without the Schur complement
+  for (const bool schur : {false, true}) {
+    for (const auto& algorithm : TestFixture::algorithms()) {
+      g2o::SparseOptimizer optimizer;
+      optimizer.setAlgorithm(algorithm);
+      addPose(optimizer, 0, g2o::SE2(), true);
+      auto v = addPose(optimizer, 1, g2o::SE2(1.1, .1, .1), false);
+      addOdometry(optimizer, 0, 1, schur ? 1. : std::nan(""));
+      auto p = std::make_shared<g2o::VertexPointXY>();
+      if (schur) {
+        p->setId(2);
+        p->setMarginalized(true);
+        optimizer.addVertex(p);
+        auto observation = std::make_shared<g2o::EdgeSE2PointXY>();
+        observation->setVertex(0, v);
+        observation->setVertex(1, p);
+        observation->setMeasurement(g2o::Vector2(1, 1));
+        observation->setInformation(std::nan("") * g2o::Matrix2::Identity());
+        optimizer.addEdge(observation);
+      }
+
+      ASSERT_TRUE(optimizer.initializeOptimization());
+      EXPECT_EQ(0, optimizer.optimize(5));
+      EXPECT_EQ(g2o::Vector3(1.1, .1, .1), v->estimate().toVector());
+      EXPECT_EQ(g2o::Vector2::Zero(), p->estimate());
+    }
+  }
+}
+
+// a failing solver leads to a NaN step, which is not applied
+TYPED_TEST(Robustness, SingularLandmarkKeepsEstimate) {
+  g2o::SparseOptimizer optimizer;
+  optimizer.setAlgorithm(
+      TestFixture::template algorithm<g2o::OptimizationAlgorithmGaussNewton>());
+  addPose(optimizer, 0, g2o::SE2(), true);
+  auto p = std::make_shared<g2o::VertexPointXY>();
+  p->setId(1);
+  p->setMarginalized(true);
+  optimizer.addVertex(p);
+  auto e = std::make_shared<g2o::EdgeSE2PointXY>();
+  e->setVertex(0, optimizer.vertex(0));
+  e->setVertex(1, p);
+  e->setMeasurement(g2o::Vector2(1, 1));
+  e->setInformation(g2o::Matrix2::Zero());
+  optimizer.addEdge(e);
+  ASSERT_TRUE(optimizer.initializeOptimization());
+  EXPECT_EQ(0, optimizer.optimize(1));
+  EXPECT_EQ(g2o::Vector2::Zero(), p->estimate());
+}
+
+// Levenberg and Dogleg reduce the step if the error turns NaN
+TYPED_TEST(Robustness, StepIntoNanIsShortened) {
+  for (const auto& algorithm :
+       {TestFixture::template algorithm<g2o::OptimizationAlgorithmLevenberg>(),
+        TestFixture::template algorithm<g2o::OptimizationAlgorithmDogleg>()}) {
+    g2o::SparseOptimizer optimizer;
+    optimizer.setAlgorithm(algorithm);
+    addPose(optimizer, 0, g2o::SE2(), true);
+    auto v = addPose(optimizer, 1, g2o::SE2(), false);
+    addOdometry<EdgeNanFarAway>(optimizer, 0, 1);
+    ASSERT_TRUE(optimizer.initializeOptimization());
+    EXPECT_EQ(1, optimizer.optimize(1));
+    EXPECT_GT(v->estimate().translation().x(), 0.);
+    EXPECT_LE(v->estimate().translation().x(), 0.5);
+  }
+}
+
+TYPED_TEST(Robustness, LinearSolverReportsFailure) {
+  const int blockIndices[] = {3, 6};
+  g2o::SparseBlockMatrix<PoseMatrix> A(blockIndices, blockIndices, 2, 2);
+  *A.block(0, 0, true) = 2. * PoseMatrix::Identity();
+  *A.block(1, 1, true) = 2. * PoseMatrix::Identity();
+  *A.block(0, 1, true) = PoseMatrix::Identity();
+  g2o::VectorX x = g2o::VectorX::Zero(6);
+  g2o::VectorX b = g2o::VectorX::LinSpaced(6, 1., 6.);
+  const auto solve = [&] {
+    auto solver = TypeParam::linear();
+    solver->init();
+    return solver->solve(A, x.data(), b.data());
+  };
+
+  EXPECT_TRUE(solve());
+  b.setZero();
+  EXPECT_TRUE(solve());
+  EXPECT_TRUE(x.isZero());
+
+  b.setLinSpaced(1., 6.);
+  *A.block(0, 1) = 3. * PoseMatrix::Identity();  // indefinite
+  EXPECT_FALSE(solve());
+
+  *A.block(0, 1) = std::nan("") * PoseMatrix::Identity();
+  EXPECT_FALSE(solve());
+
+  *A.block(0, 1) = PoseMatrix::Identity();
+  b(4) = std::nan("");
+  EXPECT_FALSE(solve());
+}
+
+TEST(LinearSolverPCG, IterationLimitIsNoFailure) {
+  const int blockIndices[] = {3, 6};
+  g2o::SparseBlockMatrix<PoseMatrix> A(blockIndices, blockIndices, 2, 2);
+  *A.block(0, 0, true) = 2. * PoseMatrix::Identity();
+  *A.block(1, 1, true) = 3. * PoseMatrix::Identity();
+  *A.block(0, 1, true) = PoseMatrix::Ones() * .1;
+  g2o::VectorX x = g2o::VectorX::Zero(6);
+  g2o::VectorX b = g2o::VectorX::LinSpaced(6, 1., 6.);
+  g2o::LinearSolverPCG<PoseMatrix> solver;
+  solver.setMaxIterations(1);
+  solver.setTolerance(0.);
+  solver.init();
+  EXPECT_TRUE(solver.solve(A, x.data(), b.data()));
 }
 
 }  // namespace

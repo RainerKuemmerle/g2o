@@ -28,6 +28,7 @@
 #define G2O_LINEAR_SOLVER_PCG_H
 
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <utility>
@@ -194,6 +195,8 @@ bool LinearSolverPCG<MatrixType>::solve(const SparseBlockMatrix<MatrixType>& A,
 
   multDiag(A.colBlockIndices(), J_, r, d);
   double dn = r.dot(d);
+  // dn is negative or NaN, if A is not positive definite or contains NaN
+  bool ok = std::isfinite(dn) && dn >= 0.;
   double d0 = tolerance_ * dn;
 
   if (absoluteTolerance_) {
@@ -203,11 +206,16 @@ bool LinearSolverPCG<MatrixType>::solve(const SparseBlockMatrix<MatrixType>& A,
   int maxIter = maxIter_ < 0 ? A.rows() : maxIter_;
 
   int iteration;
-  for (iteration = 0; iteration < maxIter; ++iteration) {
+  for (iteration = 0; ok && iteration < maxIter; ++iteration) {
     G2O_DEBUG("residual [{}]: {}", iteration, dn);
     if (dn <= d0) break;  // done
     mult(A.colBlockIndices(), d, q);
-    const double a = dn / d.dot(q);
+    const double curvature = d.dot(q);
+    if (!(curvature > 0.)) {  // not positive definite, or NaN
+      ok = false;
+      break;
+    }
+    const double a = dn / curvature;
     xvec.noalias() += a * d;
     // TODO(goki): reset residual here every 50 iterations
     r.noalias() -= a * q;
@@ -216,14 +224,16 @@ bool LinearSolverPCG<MatrixType>::solve(const SparseBlockMatrix<MatrixType>& A,
     dn = r.dot(s);
     const double ba = dn / dold;
     d = s + ba * d;
+    ok = std::isfinite(dn) && dn >= 0.;
   }
-  residual_ = 0.5 * dn;
+  ok = ok && xvec.allFinite();
+  residual_ = ok ? 0.5 * dn : -1.;
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
     globalStats->iterationsLinearSolver = iteration;
   }
 
-  return true;
+  return ok;
 }
 
 template <typename MatrixType>
