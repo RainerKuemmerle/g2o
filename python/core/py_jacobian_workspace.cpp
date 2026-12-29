@@ -20,11 +20,7 @@ void declareJacobianWorkspace(py::module_& m) {
       .def("update_size",
            static_cast<void (JacobianWorkspace::*)(int, int, bool)>(
                &JacobianWorkspace::updateSize),
-           "num_vertices"_a, "dimension"_a, "reset"_a = false)
-
-      .def("workspace_for_vertex", &JacobianWorkspace::workspaceForVertex,
-           "vertex_index"_a)  // int -> double*
-      ;
+           "num_vertices"_a, "dimension"_a, "reset"_a = false);
 }
 
 }  // end namespace g2o
