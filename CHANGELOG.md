@@ -17,6 +17,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `instance()` of `Factory`, `RobustKernelFactory`, `OptimizationAlgorithmFactory` and `HyperGraphActionLibrary` returns a reference. `destroy()` has been removed.
 - g2opy: `map_hessian_memory()` of the edges, `JacobianWorkspace.workspace_for_vertex()`, `Solver.x()` and `Solver.b()` have been removed. They converted a pointer to a single number.
 - The copy operations of `HyperGraph` are deleted.
+- The optimization fails if an edge connects two or more marginalized vertices which are not fixed.
 - The optimization releases the Jacobians of an edge after using them, `jacobian(i)` of the edge is empty afterwards.
 - `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)` and `constructQuadraticForm()` as `final`. Override `linearizeAndConstructQuadraticForm()` instead, which the optimization calls once per edge.
 
@@ -94,6 +95,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: `set_force_stop_flag()` had no effect.
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.
+- Edges connecting several marginalized vertices led to a wrong solution or an assertion with the Schur complement.
 - The optimization crashed if all poses were fixed and only marginalized vertices were left.
 - Dogleg used all its trials and shrunk the trust region to almost zero if started at the optimum. It crashed or computed NaN for some indefinite systems.
 - `computeMarginals()` returned `true` for covariances containing NaN or Inf.
