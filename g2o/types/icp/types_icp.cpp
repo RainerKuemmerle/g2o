@@ -32,21 +32,19 @@
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/factory.h"
 #include "g2o/stuff/misc.h"
+#include "g2o/types/slam3d/isometry3d_mappings.h"
+#include "g2o/types/slam3d/vertex_pointxyz.h"
+
+namespace {
+constexpr int kOrthogonalizeAfter =
+    1000;  //< orthogonalize the rotation matrix after N updates
+}
 
 namespace g2o {
 
 G2O_REGISTER_TYPE_GROUP(icp);
 G2O_REGISTER_TYPE_NAME("EDGE_V_V_GICP", EdgeVVGicp);
 
-const Matrix3 EdgeVVGicp::kDRidx =
-    (Matrix3() << 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, -2.0, 0.0)
-        .finished();  // differential quat matrices
-const Matrix3 EdgeVVGicp::kDRidy =
-    (Matrix3() << 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0)
-        .finished();  // differential quat matrices
-const Matrix3 EdgeVVGicp::kDRidz =
-    (Matrix3() << 0.0, 2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        .finished();  // differential quat matrices
 const Matrix3 VertexSCam::kDRidx =
     (Matrix3() << 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, -2.0, 0.0)
         .finished();  // differential quat matrices
@@ -59,75 +57,6 @@ const Matrix3 VertexSCam::kDRidz =
 
 Matrix3 VertexSCam::kcam_;
 double VertexSCam::baseline_;
-
-//
-// Rigid 3D constraint between poses, given fixed point offsets
-//
-
-// return the error estimate as a 3-vector
-void EdgeVVGicp::computeError() {
-  // from <ViewPoint> to <Point>
-  const VertexSE3* vp0 = vertexXnRaw<0>();
-  const VertexSE3* vp1 = vertexXnRaw<1>();
-
-  // get vp1 point into vp0 frame
-  // could be more efficient if we computed this transform just once
-  Vector3 p1;
-
-  p1 = vp1->estimate() * measurement().pos1;
-  p1 = vp0->estimate().inverse() * p1;
-
-  // get their difference
-  // this is simple Euclidean distance, for now
-  error_ = p1 - measurement().pos0;
-
-  if (!pl_pl) return;
-
-  // re-define the information matrix
-  // topLeftCorner<3,3>() is the rotation()
-  const Matrix3 transform = (vp0->estimate().inverse() * vp1->estimate())
-                                .matrix()
-                                .topLeftCorner<3, 3>();
-  information() = (cov0 + transform * cov1 * transform.transpose()).inverse();
-}
-
-// Jacobian
-// [ -R0'*R1 | R0 * dRdx/ddx * 0p1 ]
-// [  R0'*R1 | R0 * dR'dx/ddx * 0p1 ]
-
-#ifdef GICP_ANALYTIC_JACOBIANS
-
-// jacobian defined as:
-//    f(T0,T1) =  dR0.inv() * T0.inv() * (T1 * dR1 * p1 + dt1) - dt0
-//    df/dx0 = [-I, d[dR0.inv()]/dq0 * T01 * p1]
-//    df/dx1 = [R0, T01 * d[dR1]/dq1 * p1]
-void EdgeVVGicp::linearizeOplus() {
-  VertexSE3* vp0 = vertexXnRaw<0>();
-  VertexSE3* vp1 = vertexXnRaw<1>();
-
-  // topLeftCorner<3,3>() is the rotation matrix
-  const Vector3& p1 = measurement().pos1;
-
-  // this could be more efficient
-  if (!vp0->fixed()) {
-    const Vector3 p1t = vp0->estimate().inverse() * vp1->estimate() * p1;
-    jacobianOplusXi_.block<3, 3>(0, 0) = -Matrix3::Identity();
-    jacobianOplusXi_.block<3, 1>(0, 3) = kDRidx * p1t;
-    jacobianOplusXi_.block<3, 1>(0, 4) = kDRidy * p1t;
-    jacobianOplusXi_.block<3, 1>(0, 5) = kDRidz * p1t;
-  }
-
-  if (!vp1->fixed()) {
-    const Matrix3 R0T =
-        vp0->estimate().matrix().topLeftCorner<3, 3>().transpose() *
-        vp1->estimate().matrix().topLeftCorner<3, 3>();
-    jacobianOplusXj_.block<3, 3>(0, 0) = R0T;
-    jacobianOplusXj_.block<3, 1>(0, 3) = R0T * kDRidx.transpose() * p1;
-    jacobianOplusXj_.block<3, 1>(0, 4) = R0T * kDRidy.transpose() * p1;
-    jacobianOplusXj_.block<3, 1>(0, 5) = R0T * kDRidz.transpose() * p1;
-  }
-}
-#endif
 
 //
 // stereo camera functions
@@ -240,9 +169,15 @@ void EdgeXyzVsc::computeError() {
   error_ = kp - measurement_;
 }
 
+VertexSCam::VertexSCam() { setEstimate(Isometry3::Identity()); }
+
 void VertexSCam::oplusImpl(const VectorX::MapType& update) {
-  VertexSE3::oplusImpl(update);
-  setAll();
+  estimate_ = estimate_ * internal::fromVectorMQT(update);
+  if (++numOplusCalls_ > kOrthogonalizeAfter) {
+    numOplusCalls_ = 0;
+    internal::approximateNearestOrthogonalMatrix(
+        estimate_.matrix().topLeftCorner<3, 3>());
+  }
 }
 
 void VertexSCam::transformW2F(Eigen::Matrix<double, 3, 4, Eigen::ColMajor>& m,

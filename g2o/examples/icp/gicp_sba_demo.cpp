@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <random>
 
 #include "g2o/core/block_solver.h"
@@ -112,9 +113,9 @@ static int gicp_sba_demo(int argc, char** argv) {
   // set up point matches for GICP
   for (size_t i = 0; i < true_points.size(); ++i) {
     // get two poses
-    auto vp0 = std::dynamic_pointer_cast<VertexSE3>(
+    auto vp0 = std::dynamic_pointer_cast<VertexSCam>(
         optimizer.vertices().find(0)->second);
-    auto vp1 = std::dynamic_pointer_cast<VertexSE3>(
+    auto vp1 = std::dynamic_pointer_cast<VertexSCam>(
         optimizer.vertices().find(1)->second);
 
     // calculate the relative 3D position of the point
@@ -137,7 +138,7 @@ static int gicp_sba_demo(int argc, char** argv) {
     nm1.normalize();
 
     auto e  // new edge with correct cohort for caching
-        = std::make_shared<EdgeVVGicp>();
+        = std::make_shared<g2o::EdgeVVGicpSCam>();
 
     e->vertices()[0]  // first viewpoint
         = vp0;
@@ -218,7 +219,7 @@ static int gicp_sba_demo(int argc, char** argv) {
   }  // done with adding projection points
 
   // move second cam off of its true position
-  auto vc = std::dynamic_pointer_cast<VertexSE3>(
+  auto vc = std::dynamic_pointer_cast<VertexSCam>(
       optimizer.vertices().find(1)->second);
   Eigen::Isometry3d cam = vc->estimate();
   cam.translation() = Vector3(-0.1, 0.1, 0.2);
@@ -232,13 +233,13 @@ static int gicp_sba_demo(int argc, char** argv) {
   optimizer.optimize(20);
 
   cout << endl << "Second vertex should be near 0,0,1" << endl;
-  cout << std::dynamic_pointer_cast<VertexSE3>(
+  cout << std::dynamic_pointer_cast<VertexSCam>(
               optimizer.vertices().find(0)->second)
               ->estimate()
               .translation()
               .transpose()
        << endl;
-  cout << std::dynamic_pointer_cast<VertexSE3>(
+  cout << std::dynamic_pointer_cast<VertexSCam>(
               optimizer.vertices().find(1)->second)
               ->estimate()
               .translation()

@@ -38,10 +38,7 @@ class G2O_INTERACTIVE_API OnlineVertexSE3 : public VertexSE3 {
  public:
   OnlineVertexSE3() : updatedEstimate(Eigen::Isometry3d::Identity()) {}
 
-  void oplusImpl(const VectorX::MapType& update) {
-    VertexSE3::oplusImpl(update);
-    updatedEstimate = estimate_;
-  }
+  void updateCacheImpl() override { updatedEstimate = estimate_; }
 
   void oplusUpdatedEstimate(double* update) {
     Eigen::Map<const Vector6> v(update);

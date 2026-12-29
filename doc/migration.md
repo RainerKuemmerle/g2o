@@ -197,6 +197,8 @@ class VertexCircle : public g2o::BaseVertex<VertexCircle, 3, Eigen::Vector3d> {
 
 - `BaseVertex` and `BaseDynamicVertex` take the derived class as their first template argument.
 - `oplusImpl()` receives an Eigen map and is not virtual. It has to be accessible by the base class, i.e., public.
+- A class deriving from a concrete vertex, e.g., from `VertexSE3`, cannot redefine `oplusImpl()`, it is never called and the compiler does not warn without `override`. To refresh values computed from the estimate, override `updateCacheImpl()` of `VertexSE2` or `VertexSE3`, which is virtual and which `oplus()`, `pop()` and `setEstimate()` call. To change the update itself, derive from `BaseVertex` instead.
+- `VertexSCam` derives from `BaseVertex` instead of `VertexSE3`. Edges expecting a `VertexSE3`, e.g., `EdgeSE3` or `EdgeVVGicp`, cannot connect it anymore, this is not checked. Use `EdgeVVGicpSCam` for GICP between two cameras.
 - `setToOriginImpl()` and `setToOrigin()` have been removed. Initialize the estimate in the constructor, if required.
 - `read()` and `write()` have been removed. Loading and saving is based on the vector returned by `g2o::TypeTraits`. Specialize it, if you use your own type for an estimate, a measurement, or a parameter. Override `additionalValues()` and `setAdditionalValues()` to store further values, e.g., the parameters of a camera.
 - The functions converting an estimate or a measurement to a vector, e.g., `setEstimateDataImpl()`, `getEstimateData()` or `measurementDimension()`, are implemented by the base class using `g2o::TypeTraits`. Remove your own implementation.

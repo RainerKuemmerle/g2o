@@ -38,20 +38,24 @@
 #include "Eigen/Geometry"
 
 #include "g2o/core/base_binary_edge.h"
+#include "g2o/core/base_vertex.h"
 #include "g2o/types/icp/edge_gicp.h"
 #include "g2o/types/icp/g2o_types_icp_api.h"
+#include "g2o/types/slam3d/type_traits_isometry3.h"  // IWYU pragma: keep
 
 namespace g2o {
 
-// 3D rigid constraint
-//    3 values for position wrt frame
-//    3 values for normal wrt frame, not used here
-// first two args are the measurement type, second two the connection classes
-class G2O_TYPES_ICP_API EdgeVVGicp
-    : public BaseBinaryEdge<3, EdgeGICP, VertexSE3, VertexSE3> {
+/**
+ * \brief 3D rigid constraint between two poses
+ *    3 values for position wrt frame
+ *    3 values for normal wrt frame, not used here
+ * The first two args are the measurement type, the last one the type of the
+ * connected poses.
+ */
+template <typename VertexType>
+class BaseEdgeVVGicp
+    : public BaseBinaryEdge<3, EdgeGICP, VertexType, VertexType> {
  public:
-  EdgeVVGicp() = default;
-
   // switch to go between point-plane and plane-plane
   bool pl_pl = false;
   Matrix3 cov0, cov1;
@@ -71,16 +75,108 @@ class G2O_TYPES_ICP_API EdgeVVGicp
   static const Matrix3 kDRidz;  // differential quat matrices
 };
 
+template <typename VertexType>
+const Matrix3 BaseEdgeVVGicp<VertexType>::kDRidx =
+    (Matrix3() << 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, -2.0, 0.0)
+        .finished();  // differential quat matrices
+template <typename VertexType>
+const Matrix3 BaseEdgeVVGicp<VertexType>::kDRidy =
+    (Matrix3() << 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0)
+        .finished();  // differential quat matrices
+template <typename VertexType>
+const Matrix3 BaseEdgeVVGicp<VertexType>::kDRidz =
+    (Matrix3() << 0.0, 2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        .finished();  // differential quat matrices
+
+// return the error estimate as a 3-vector
+template <typename VertexType>
+void BaseEdgeVVGicp<VertexType>::computeError() {
+  // from <ViewPoint> to <Point>
+  const VertexType* vp0 = this->template vertexXnRaw<0>();
+  const VertexType* vp1 = this->template vertexXnRaw<1>();
+
+  // get vp1 point into vp0 frame
+  // could be more efficient if we computed this transform just once
+  Vector3 p1;
+
+  p1 = vp1->estimate() * this->measurement().pos1;
+  p1 = vp0->estimate().inverse() * p1;
+
+  // get their difference
+  // this is simple Euclidean distance, for now
+  this->error_ = p1 - this->measurement().pos0;
+
+  if (!pl_pl) return;
+
+  // re-define the information matrix
+  // topLeftCorner<3,3>() is the rotation()
+  const Matrix3 transform = (vp0->estimate().inverse() * vp1->estimate())
+                                .matrix()
+                                .template topLeftCorner<3, 3>();
+  this->information() =
+      (cov0 + transform * cov1 * transform.transpose()).inverse();
+}
+
+// Jacobian
+// [ -R0'*R1 | R0 * dRdx/ddx * 0p1 ]
+// [  R0'*R1 | R0 * dR'dx/ddx * 0p1 ]
+
+#ifdef GICP_ANALYTIC_JACOBIANS
+
+// jacobian defined as:
+//    f(T0,T1) =  dR0.inv() * T0.inv() * (T1 * dR1 * p1 + dt1) - dt0
+//    df/dx0 = [-I, d[dR0.inv()]/dq0 * T01 * p1]
+//    df/dx1 = [R0, T01 * d[dR1]/dq1 * p1]
+template <typename VertexType>
+void BaseEdgeVVGicp<VertexType>::linearizeOplus() {
+  VertexType* vp0 = this->template vertexXnRaw<0>();
+  VertexType* vp1 = this->template vertexXnRaw<1>();
+
+  // topLeftCorner<3,3>() is the rotation matrix
+  const Vector3& p1 = this->measurement().pos1;
+
+  // this could be more efficient
+  if (!vp0->fixed()) {
+    const Vector3 p1t = vp0->estimate().inverse() * vp1->estimate() * p1;
+    this->jacobianOplusXi_.template block<3, 3>(0, 0) = -Matrix3::Identity();
+    this->jacobianOplusXi_.template block<3, 1>(0, 3) = kDRidx * p1t;
+    this->jacobianOplusXi_.template block<3, 1>(0, 4) = kDRidy * p1t;
+    this->jacobianOplusXi_.template block<3, 1>(0, 5) = kDRidz * p1t;
+  }
+
+  if (!vp1->fixed()) {
+    const Matrix3 R0T =
+        vp0->estimate().matrix().template topLeftCorner<3, 3>().transpose() *
+        vp1->estimate().matrix().template topLeftCorner<3, 3>();
+    this->jacobianOplusXj_.template block<3, 3>(0, 0) = R0T;
+    this->jacobianOplusXj_.template block<3, 1>(0, 3) =
+        R0T * kDRidx.transpose() * p1;
+    this->jacobianOplusXj_.template block<3, 1>(0, 4) =
+        R0T * kDRidy.transpose() * p1;
+    this->jacobianOplusXj_.template block<3, 1>(0, 5) =
+        R0T * kDRidz.transpose() * p1;
+  }
+}
+#endif
+
+//! GICP between two VertexSE3
+class G2O_TYPES_ICP_API EdgeVVGicp : public BaseEdgeVVGicp<VertexSE3> {};
+
 /**
- * \brief Stereo camera vertex, derived from SE3 class.
+ * \brief Stereo camera vertex, a 3D pose parameterized as VertexSE3.
  * Note that we use the actual pose of the vertex as its parameterization,
  * rather than the transform from RW to camera coords. Uses static vars for
  * camera params, so there is a single camera setup.
  */
-class G2O_TYPES_ICP_API VertexSCam : public VertexSE3 {
+class G2O_TYPES_ICP_API VertexSCam
+    : public BaseVertex<VertexSCam, 6, Isometry3> {
  public:
-  // capture the update function to reset aux transforms
+  VertexSCam();
+
+  //! update the pose as VertexSE3 does
   void oplusImpl(const VectorX::MapType& update);
+  //! reset aux transforms whenever the estimate changes
+  void updateCacheImpl() { setAll(); }
 
   // camera matrix and stereo baseline
   static Matrix3 kcam_;
@@ -126,7 +222,12 @@ class G2O_TYPES_ICP_API VertexSCam : public VertexSE3 {
   static const Matrix3 kDRidx;
   static const Matrix3 kDRidy;
   static const Matrix3 kDRidz;
+
+  int numOplusCalls_ = 0;  ///< triggers orthogonalization of the rotation
 };
+
+//! GICP between two VertexSCam
+class G2O_TYPES_ICP_API EdgeVVGicpSCam : public BaseEdgeVVGicp<VertexSCam> {};
 
 /**
  * \brief Point vertex, XYZ, is in types_sba

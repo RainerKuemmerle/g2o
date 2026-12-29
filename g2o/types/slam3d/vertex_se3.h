@@ -66,6 +66,10 @@ class G2O_TYPES_SLAM3D_API VertexSE3
    */
   void oplusImpl(const VectorX::MapType& update);
 
+  //! called by updateCache(), i.e., after oplus(), pop() and setEstimate().
+  //! Override it to refresh values computed from the estimate.
+  virtual void updateCacheImpl() {}
+
  protected:
   int numOplusCalls_ = 0;  ///< store how often oplus was called to trigger
                            ///< orthogonaliation of the rotation matrix
