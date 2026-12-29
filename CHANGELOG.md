@@ -100,7 +100,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.
 - Edges connecting several marginalized vertices led to a wrong solution or an assertion with the Schur complement.
-- `updateInitialization()` returns `false` instead of crashing or ignoring the edge, if the Schur complement is used and a vertex or an edge of a marginalized vertex is added.
+- `updateInitialization()` returns `false` instead of crashing or ignoring the edge, if a marginalized vertex or one of its edges is added, or any vertex while the Schur complement is used.
 - `initializeOptimization(level)` and `initializeOptimization(EdgeSet&)` kept the edges between fixed vertices, in contrast to the other variants.
 - The optimization crashed if all poses were fixed and only marginalized vertices were left.
 - Dogleg used all its trials and shrunk the trust region to almost zero if started at the optimum. It crashed or computed NaN for some indefinite systems.

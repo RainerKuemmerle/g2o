@@ -614,17 +614,16 @@ bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
 
   // update the index mapping
   size_t next = ivMap_.size();
+  bool hasMarginalized = false;
   for (const auto& it : vset) {
     auto v = std::static_pointer_cast<OptimizableGraph::Vertex>(it);
     if (!v->fixed()) {
-      if (!v->marginalized()) {
-        v->setHessianIndex(next);
-        ivMap_.push_back(v.get());
-        newVertices.push_back(v);
-        activeVertices_.push_back(v);
-        next++;
-      } else  // not supported right now
-        abort();
+      hasMarginalized = hasMarginalized || v->marginalized();
+      v->setHessianIndex(next);
+      ivMap_.push_back(v.get());
+      newVertices.push_back(v);
+      activeVertices_.push_back(v);
+      next++;
     } else {
       v->setHessianIndex(-1);
     }
@@ -644,7 +643,10 @@ bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
     return false;
   }
 
-  return algorithm_->updateStructure(newVertices, completeEdges);
+  // marginalized vertices are not supported, the algorithm has to know them to
+  // release its structure
+  return algorithm_->updateStructure(newVertices, completeEdges) &&
+         !hasMarginalized;
 }
 
 void SparseOptimizer::sortVectorContainers() {

@@ -357,6 +357,39 @@ TYPED_TEST(BlockSolverMarginalization, OnlinePosesAreRejected) {
   EXPECT_EQ(1, data.optimizer.optimize(1));
 }
 
+// with and without a Schur complement for the former vertices
+TYPED_TEST(BlockSolverMarginalization, OnlineLandmarksAreRejected) {
+  for (const bool marginalize : {true, false}) {
+    PosesAndLandmarks data(marginalize);
+    data.template initialize<TypeParam>();
+    ASSERT_EQ(1, data.optimizer.optimize(1));
+
+    auto landmark = std::make_shared<g2o::VertexPointXY>();
+    landmark->setId(kNumPoses + kNumLandmarks);
+    landmark->setMarginalized(true);
+    landmark->setEstimate(g2o::Vector2(1.5, 2.));
+    ASSERT_TRUE(data.optimizer.addVertex(landmark));
+    g2o::HyperGraph::EdgeSet eset;
+    for (const auto& pose : data.poses) {
+      auto e = std::make_shared<g2o::EdgeSE2PointXY>();
+      e->setVertex(0, pose);
+      e->setVertex(1, landmark);
+      e->setMeasurement(g2o::Vector2(1.5 - pose->id(), 2.));
+      ASSERT_TRUE(data.optimizer.addEdge(e));
+      eset.insert(e);
+    }
+
+    const std::vector<g2o::Vector2> before = estimates(data);
+    g2o::HyperGraph::VertexSet vset{landmark};
+    EXPECT_FALSE(data.optimizer.updateInitialization(vset, eset));
+    EXPECT_EQ(-1, data.optimizer.optimize(1, true));
+    EXPECT_EQ(before, estimates(data));
+
+    ASSERT_TRUE(data.optimizer.initializeOptimization());
+    EXPECT_EQ(1, data.optimizer.optimize(1));
+  }
+}
+
 // a further edge between two poses does not change the landmarks
 TEST(BlockSolver, OnlineEdgeOfPosesWithSchurComplement) {
   std::vector<std::vector<g2o::Vector2>> results;

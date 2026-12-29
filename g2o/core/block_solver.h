@@ -195,9 +195,8 @@ class BlockSolver : public BlockSolverBase {
   //! complement does not support
   [[nodiscard]] bool marginalizationSupported() const;
   //! false if online processing would have to extend the Schur complement
-  [[nodiscard]] static bool updateSupported(
-      const HyperGraph::VertexContainer& vset,
-      const HyperGraph::EdgeSet& edges);
+  [[nodiscard]] bool updateSupported(const HyperGraph::VertexContainer& vset,
+                                     const HyperGraph::EdgeSet& edges) const;
 
   //! remember the memory the vertex has been mapped to
   void trackMappedVertex(const std::shared_ptr<OptimizableGraph::Vertex>& v);
@@ -345,7 +344,14 @@ bool BlockSolver<Traits>::marginalizationSupported() const {
 
 template <typename Traits>
 bool BlockSolver<Traits>::updateSupported(
-    const HyperGraph::VertexContainer& vset, const HyperGraph::EdgeSet& edges) {
+    const HyperGraph::VertexContainer& vset,
+    const HyperGraph::EdgeSet& edges) const {
+  if (!doSchur_) {
+    return std::none_of(vset.begin(), vset.end(), [](const auto& v) {
+      return static_cast<const OptimizableGraph::Vertex*>(v.get())
+          ->marginalized();
+    });
+  }
   if (!vset.empty()) return false;
   // only the blocks between two poses can be added
   return std::all_of(edges.begin(), edges.end(), [](const auto& e) {
@@ -514,7 +520,7 @@ template <typename Traits>
 bool BlockSolver<Traits>::updateStructure(
     const HyperGraph::VertexContainer& vset, const HyperGraph::EdgeSet& edges) {
   if (!Hpp_) return false;  // buildStructure() failed
-  if (doSchur_ && !updateSupported(vset, edges)) {
+  if (!updateSupported(vset, edges)) {
     G2O_ERROR(
         "Online processing cannot add vertices or edges of marginalized "
         "vertices to the Schur complement. Call initializeOptimization().");
@@ -524,22 +530,16 @@ bool BlockSolver<Traits>::updateStructure(
   for (const auto& vit : vset) {
     auto* v = static_cast<OptimizableGraph::Vertex*>(vit.get());
     int dim = v->dimension();
-    if (!v->marginalized()) {
-      v->setColInHessian(sizePoses_);
-      sizePoses_ += dim;
-      Hpp_->rowBlockIndices().push_back(sizePoses_);
-      Hpp_->colBlockIndices().push_back(sizePoses_);
-      Hpp_->blockCols().emplace_back();
-      ++numPoses_;
-      int ind = v->hessianIndex();
-      PoseMatrixType* m = Hpp_->block(ind, ind, true);
-      v->mapHessianMemory(m->data());
-      trackMappedVertex(
-          std::static_pointer_cast<OptimizableGraph::Vertex>(vit));
-    } else {
-      G2O_ERROR("updateStructure(): Schur not supported");
-      abort();
-    }
+    v->setColInHessian(sizePoses_);
+    sizePoses_ += dim;
+    Hpp_->rowBlockIndices().push_back(sizePoses_);
+    Hpp_->colBlockIndices().push_back(sizePoses_);
+    Hpp_->blockCols().emplace_back();
+    ++numPoses_;
+    int ind = v->hessianIndex();
+    PoseMatrixType* m = Hpp_->block(ind, ind, true);
+    v->mapHessianMemory(m->data());
+    trackMappedVertex(std::static_pointer_cast<OptimizableGraph::Vertex>(vit));
   }
   resizeVector(sizePoses_ + sizeLandmarks_);
 

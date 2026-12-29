@@ -102,6 +102,8 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
 
   /**
    * HACK updating the internal structures for online processing
+   * @returns false if the update is not supported, e.g., for adding a
+   * marginalized vertex. Call initializeOptimization() in this case.
    */
   virtual bool updateInitialization(HyperGraph::VertexSet& vset,
                                     HyperGraph::EdgeSet& eset);
