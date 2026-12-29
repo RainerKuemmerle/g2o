@@ -1,6 +1,7 @@
 #include "py_core.h"
 
 #include "core/py_io_format.h"
+#include "py_abstract_graph.h"
 #include "py_batch_stats.h"
 #include "py_block_solver.h"
 #include "py_eigen_types.h"
@@ -24,6 +25,7 @@ namespace g2o {
 
 void declareCore(py::module_& m) {
   declareIOFormat(m);
+  declareAbstractGraph(m);
   declareHyperGraph(m);
   declareOptimizableGraph(m);
   declareSparseOptimizer(m);

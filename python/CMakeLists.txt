@@ -21,6 +21,7 @@ endif()
 # python wrapper library
 nanobind_add_module(g2opy
     # core
+    core/py_abstract_graph.cpp
     core/py_batch_stats.cpp
     core/py_block_solver.cpp
     core/py_core.cpp
