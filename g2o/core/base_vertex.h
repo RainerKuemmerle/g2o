@@ -103,7 +103,8 @@ class BaseVertex : public OptimizableGraph::Vertex {
   //! return right hand side b of the constructed linear system
   BVector& b() { return b_; }
   const BVector& b() const { return b_; }
-  //! return the hessian block associated with the vertex
+  //! return the hessian block associated with the vertex. Only accessible
+  //! while mapped by a solver, i.e., hessianData() is not nullptr
   HessianBlockType& A() { return hessian_; }
   const HessianBlockType& A() const { return hessian_; }
 
@@ -207,10 +208,12 @@ template <typename Derived, int D, typename T>
 BaseVertex<Derived, D, T>::BaseVertex()
     : OptimizableGraph::Vertex(), hessian_(nullptr, D, D) {
   dimension_ = D;
+  if constexpr (D != Eigen::Dynamic) b_.setZero();
 }
 
 template <typename Derived, int D, typename T>
 bool BaseVertex<Derived, D, T>::solveDirect(double lambda) {
+  if (!hessian_.data()) return false;  // no solver mapped the memory
   const MatrixN<D> tempA =
       (abs(lambda) < 1e-10)
           ? hessian_

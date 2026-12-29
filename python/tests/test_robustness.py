@@ -1,8 +1,11 @@
-"""Tests for removing vertices and adding graphs."""
+"""Tests for removing vertices, adding graphs and unmapped Hessians."""
 
 # g2o will be available after conftest.py sets sys.path
+import gc
+
 import g2opy as g2o
 import numpy as np
+import pytest
 
 
 def chain(first_id, size):
@@ -21,6 +24,11 @@ def chain(first_id, size):
         e.set_information(np.eye(3))
         optimizer.add_edge(e)
     return optimizer
+
+
+def set_algorithm(optimizer):
+    solver = g2o.BlockSolverX(g2o.LinearSolverEigenX())
+    optimizer.set_algorithm(g2o.OptimizationAlgorithmGaussNewton(solver))
 
 
 def test_remove_vertices():
@@ -43,3 +51,46 @@ def test_add_graph():
     assert not optimizer.add_graph(clashing)
     assert len(clashing.vertices()) == 3
     assert len(optimizer.vertices()) == 6
+
+
+@pytest.mark.parametrize("vertex_type", [g2o.VertexSE2, g2o.VertexSE3])
+def test_hessian_of_new_vertex(vertex_type):
+    v = vertex_type()
+    assert v.hessian().shape == (0, 0)
+    assert not v.solve_direct(0.0)
+    assert np.all(v.b() == 0)
+
+
+def test_hessian_after_destroying_the_optimizer():
+    # a vertex created in Python does not keep the optimizer alive
+    v = g2o.VertexSE2()
+    v.set_id(100)
+    optimizer = chain(0, 2)
+    set_algorithm(optimizer)
+    optimizer.add_vertex(v)
+    e = g2o.EdgeSE2()
+    e.set_vertex(0, optimizer.vertex(1))
+    e.set_vertex(1, v)
+    e.set_information(np.eye(3))
+    optimizer.add_edge(e)
+    optimizer.initialize_optimization()
+    assert optimizer.optimize(1) == 1
+    assert v.hessian().shape == (3, 3)
+
+    del optimizer, e
+    gc.collect()
+    assert v.hessian().shape == (0, 0)
+
+
+def test_hessian_of_vertex_removed_from_the_structure():
+    optimizer = chain(0, 3)
+    set_algorithm(optimizer)
+    optimizer.initialize_optimization()
+    optimizer.optimize(1)
+    v = optimizer.vertex(1)
+    assert v.hessian().shape == (3, 3)
+
+    v.set_fixed(True)
+    optimizer.initialize_optimization()
+    optimizer.optimize(1)
+    assert v.hessian().shape == (0, 0)

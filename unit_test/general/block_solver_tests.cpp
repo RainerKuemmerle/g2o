@@ -207,3 +207,49 @@ TEST(GaussNewton, FailureKeepsEstimate) {
   EXPECT_EQ(0, optimizer.optimize(1));
   EXPECT_TRUE(v1->estimate().toVector().isApprox(before));
 }
+
+TEST(BlockSolver, HessianOfUnmappedVertex) {
+  auto vertex = std::make_shared<g2o::VertexSE2>();
+  EXPECT_EQ(0, vertex->hessianMap().size());
+  EXPECT_FALSE(vertex->solveDirect());
+  EXPECT_TRUE(vertex->b().isZero());
+}
+
+// vertices must not refer to memory which is not owned by a solver anymore
+TEST(BlockSolver, VerticesAreUnmapped) {
+  auto data = std::make_unique<PosesAndLandmarks>(true);
+  const auto pose = data->poses[1];
+  const auto landmark = data->landmarks[0];
+  data->initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  ASSERT_EQ(1, data->optimizer.optimize(1));
+  EXPECT_EQ(3, pose->hessianMap().rows());
+  EXPECT_EQ(2, landmark->hessianMap().rows());
+
+  // the structure is rebuilt without the vertex
+  pose->setFixed(true);
+  data->optimizer.initializeOptimization();
+  ASSERT_EQ(1, data->optimizer.optimize(1));
+  EXPECT_EQ(nullptr, pose->hessianData());
+  EXPECT_EQ(2, landmark->hessianMap().rows());
+
+  // the solver is destroyed
+  data->optimizer.setAlgorithm(nullptr);
+  EXPECT_EQ(nullptr, landmark->hessianData());
+
+  // the optimizer is destroyed
+  data->initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  ASSERT_EQ(1, data->optimizer.optimize(1));
+  EXPECT_NE(nullptr, landmark->hessianData());
+  data.reset();
+  EXPECT_EQ(nullptr, landmark->hessianData());
+}
+
+TEST(BlockSolver, VertexDestroyedBeforeSolver) {
+  auto solver = createSolver();
+  auto data = std::make_unique<PosesAndLandmarks>(true);
+  data->optimizer.initializeOptimization();
+  ASSERT_TRUE(solver->init(&data->optimizer));
+  ASSERT_TRUE(solver->buildStructure());
+  data.reset();
+  solver.reset();
+}

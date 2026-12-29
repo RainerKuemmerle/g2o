@@ -111,6 +111,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
         auxWorkspace.allocate();
         Eigen::Matrix<double, PointDoF, PointDoF, Eigen::ColMajor> H_pp;
         H_pp.resize(v->dimension(), v->dimension());
+        double* previousHessian = v->hessianData();
         v->mapHessianMemory(H_pp.data());
         for (int i_g = 0; i_g < num_iters; ++i_g) {
           H_pp.setZero();
@@ -208,6 +209,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
           } while (!stop);
           if (stop) break;
         }
+        v->mapHessianMemory(previousHessian);  // H_pp goes out of scope
       }
     }
     return kOk;
