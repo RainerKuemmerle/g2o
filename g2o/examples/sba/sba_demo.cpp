@@ -274,6 +274,7 @@ int main(int argc, const char* argv[]) {
   if (STRUCTURE_ONLY) {
     cout << "Performing structure-only BA:" << endl;
     g2o::StructureOnlySolver<3> structure_only_ba;
+    structure_only_ba.setOptimizer(&optimizer);
     g2o::OptimizableGraph::VertexContainer points;
     for (const auto& it : optimizer.vertices()) {
       auto v =
