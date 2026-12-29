@@ -677,13 +677,16 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
   bool addEdge(const std::shared_ptr<HyperGraph::Edge>& e) override;
 
   /**
-   * @brief Adds a graph into this.
+   * @brief Moves the content of another graph into this one.
    *
-   * Copies a graph into this graph. Id clashes will not be resolved.
+   * The edges obtain new internal IDs, keeping their relative order. Nothing
+   * is changed if a vertex or parameter ID is already used by a different
+   * object.
    *
-   * @param other The graph to add.
+   * @param other The graph to add, empty afterwards on success.
+   * @return false in case of an ID clash
    */
-  void addGraph(OptimizableGraph& other);
+  bool addGraph(OptimizableGraph& other);
 
   /**
    * overridden from HyperGraph, to maintain the bookkeeping of the

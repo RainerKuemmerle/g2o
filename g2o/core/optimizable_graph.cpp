@@ -858,27 +858,53 @@ bool OptimizableGraph::verifyInformationMatrices(bool verbose) const {
   return allEdgeOk;
 }
 
-void OptimizableGraph::addGraph(OptimizableGraph& other) {
+bool OptimizableGraph::addGraph(OptimizableGraph& other) {
+  if (&other == this) return true;
+
+  // check for clashes before modifying any of the graphs
+  for (const auto& p : other.parameters_) {
+    const auto present = parameters_.getParameter(p.first);
+    if (present && present != p.second) {
+      G2O_ERROR("addGraph(): parameter ID {} is already in use", p.first);
+      return false;
+    }
+  }
+  for (const auto& id_v : other.vertices_) {
+    const auto it = vertices_.find(id_v.first);
+    if (it != vertices_.end() && it->second != id_v.second) {
+      G2O_ERROR("addGraph(): vertex ID {} is already in use", id_v.first);
+      return false;
+    }
+  }
+
   jacobianWorkspace_.updateSize(other.jacobianWorkspace());
   jacobianWorkspace_.allocate();
 
-  // parameters
-  for (const auto& p : other.parameters_) {
+  for (const auto& p : other.parameters_)
     parameters_.emplace(p.first, p.second);
-  }
-  other.parameters_.clear();
 
-  // vertices
   for (const auto& id_v : other.vertices_) {
-    vertices_.emplace(id_v.first, id_v.second);
+    if (!vertices_.emplace(id_v.first, id_v.second).second) continue;
+    // the index refers to the structure of the other graph
+    static_cast<Vertex*>(id_v.second.get())->setHessianIndex(-1);
   }
-  other.vertices_.clear();
 
-  // edges
-  for (const auto& e : other.edges_) {
-    edges_.emplace(e);
-  }
-  other.edges_.clear();
+  std::vector<std::shared_ptr<HyperGraph::Edge>> added;
+  added.reserve(other.edges_.size());
+  for (const auto& e : other.edges_)
+    if (edges_.insert(e).second) added.push_back(e);
+  // new IDs in the order of the old ones
+  const auto toEdge = [](const std::shared_ptr<HyperGraph::Edge>& e) {
+    return static_cast<Edge*>(e.get());
+  };
+  std::sort(added.begin(), added.end(), [&](const auto& a, const auto& b) {
+    return toEdge(a)->internalId() < toEdge(b)->internalId();
+  });
+  for (const auto& e : added) toEdge(e)->internalId_ = nextEdgeId_++;
+
+  other.parameters_.clear();
+  other.clear();
+  return true;
 }
 
 std::size_t OptimizableGraph::hash(bool include_estimates) const {

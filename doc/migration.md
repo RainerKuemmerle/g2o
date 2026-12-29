@@ -135,7 +135,7 @@ for (const auto& d : v->userData()) { /* ... */ }
 
 ### Copying a graph
 
-Graphs cannot be copied. Use `addGraph()` to move the elements of another graph, which is empty afterwards.
+Graphs cannot be copied. Use `addGraph()` to move the elements of another graph, which is empty afterwards. It returns `false` without changing anything if a vertex or parameter ID is already used.
 
 ## Algorithms and solvers
 

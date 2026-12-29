@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -56,6 +57,7 @@
 #include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_pointxy_offset.h"
+#include "g2o/types/slam2d/parameter_se2_offset.h"
 #include "g2o/types/slam2d/vertex_point_xy.h"
 #include "g2o/types/slam2d/vertex_se2.h"
 #include "g2o/types/slam3d/edge_se3_pointxyz.h"
@@ -1152,6 +1154,85 @@ TEST_F(GeneralGraphOperations, RemoveVertexRemovesEdges) {
   optimizer_->initializeOptimization();
   EXPECT_THAT(optimizer_->activeVertices(), Not(Contains(v)));
   optimizer_->computeInitialGuess();
+}
+
+namespace {
+//! a chain of SE2 poses with consecutive IDs
+void addChain(g2o::SparseOptimizer& graph, int firstId, int size) {
+  for (int i = 0; i < size; ++i) {
+    auto v = std::make_shared<g2o::VertexSE2>();
+    v->setId(firstId + i);
+    graph.addVertex(v);
+    if (i == 0) continue;
+    auto e = std::make_shared<g2o::EdgeSE2>();
+    e->setVertex(0, graph.vertex(firstId + i - 1));
+    e->setVertex(1, v);
+    e->setMeasurement(g2o::SE2(i, 0, 0));
+    graph.addEdge(e);
+  }
+}
+
+std::vector<std::shared_ptr<g2o::OptimizableGraph::Edge>> edgesById(
+    const g2o::SparseOptimizer& graph) {
+  std::vector<std::shared_ptr<g2o::OptimizableGraph::Edge>> edges;
+  for (const auto& e : graph.edges())
+    edges.push_back(std::static_pointer_cast<g2o::OptimizableGraph::Edge>(e));
+  std::sort(edges.begin(), edges.end(), g2o::OptimizableGraph::EdgeIDCompare());
+  return edges;
+}
+}  // namespace
+
+TEST(General, AddGraphAssignsNewEdgeIds) {
+  g2o::SparseOptimizer graph;
+  g2o::SparseOptimizer other;
+  addChain(graph, 0, 10);
+  addChain(other, 100, 10);
+  const auto otherEdges = edgesById(other);
+  other.initializeOptimization();
+
+  EXPECT_TRUE(graph.addGraph(other));
+  EXPECT_THAT(other.indexMapping(), IsEmpty());
+  EXPECT_THAT(other.activeVertices(), IsEmpty());
+
+  const auto edges = edgesById(graph);
+  ASSERT_THAT(edges, SizeIs(18));
+  for (size_t i = 0; i < edges.size(); ++i)
+    EXPECT_EQ(static_cast<int64_t>(i), edges[i]->internalId());
+  // the order of the added edges is preserved
+  EXPECT_TRUE(std::equal(otherEdges.begin(), otherEdges.end(),
+                         edges.begin() + 9, edges.end()));
+  graph.initializeOptimization();
+  for (const auto& e : edges)
+    EXPECT_NE(graph.activeEdges().end(), graph.findActiveEdge(e.get()));
+
+  // adding a graph to itself does not change anything
+  EXPECT_TRUE(graph.addGraph(graph));
+  EXPECT_THAT(graph.vertices(), SizeIs(20));
+  EXPECT_THAT(graph.edges(), SizeIs(18));
+}
+
+TEST(General, AddGraphWithClashingIds) {
+  g2o::SparseOptimizer graph;
+  g2o::SparseOptimizer other;
+  addChain(graph, 0, 3);
+  addChain(other, 2, 3);
+  EXPECT_FALSE(graph.addGraph(other));
+  EXPECT_THAT(graph.vertices(), SizeIs(3));
+  EXPECT_THAT(graph.edges(), SizeIs(2));
+  EXPECT_THAT(other.vertices(), SizeIs(3));
+  EXPECT_THAT(other.edges(), SizeIs(2));
+
+  g2o::SparseOptimizer third;
+  g2o::SparseOptimizer fourth;
+  addChain(fourth, 10, 2);
+  for (g2o::SparseOptimizer* g : {&third, &fourth}) {
+    auto parameter = std::make_shared<g2o::ParameterSE2Offset>();
+    parameter->setId(0);
+    g->addParameter(parameter);
+  }
+  EXPECT_FALSE(third.addGraph(fourth));
+  EXPECT_THAT(third.vertices(), IsEmpty());
+  EXPECT_THAT(fourth.vertices(), SizeIs(2));
 }
 
 TEST_F(GeneralGraphOperations, PropagateTwice) {

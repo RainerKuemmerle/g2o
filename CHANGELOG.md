@@ -87,4 +87,5 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: Setting the estimate of a vertex kept every former value in memory.
 - g2opy: The graph and the world of a simulator were not kept alive.
 - The optimization crashed if all poses were fixed and only marginalized vertices were left.
+- `addGraph()` duplicated the internal IDs of the edges and silently dropped elements with a clashing ID. It returns `false` and leaves both graphs unchanged now.
 - Levenberg-Marquardt and Dogleg did not shorten a step which led to an error of NaN.
