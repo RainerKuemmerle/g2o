@@ -144,11 +144,11 @@ jobs:
     - name: Install dependencies on Ubuntu
       run: |
           sudo apt update
-          sudo apt install libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev
+          sudo apt install libeigen3-dev libsuitesparse-dev libspdlog-dev nlohmann-json3-dev libbenchmark-dev
 
     - name: Build and install g2o
       run: |
-          cmake -B build -DG2O_BUILD_APPS=OFF -DG2O_BUILD_EXAMPLES=OFF -DG2O_USE_OPENGL=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${{runner.temp}}/g2o-install -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake -B build -DG2O_BUILD_APPS=OFF -DG2O_BUILD_EXAMPLES=OFF -DG2O_USE_OPENGL=OFF -DG2O_BUILD_BENCHMARKS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${{runner.temp}}/g2o-install -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build -j $(nproc) --target install
 
     - name: Build and run a project using the installed package
@@ -156,6 +156,13 @@ jobs:
           cmake -S unit_test/cmake_consumer -B ${{runner.temp}}/consumer -DCMAKE_PREFIX_PATH=${{runner.temp}}/g2o-install
           cmake --build ${{runner.temp}}/consumer
           LD_LIBRARY_PATH=${{runner.temp}}/g2o-install/lib ctest --test-dir ${{runner.temp}}/consumer --output-on-failure
+
+    # CMake only warns if the benchmark library is missing, building the target
+    # fails in this case. The run only shows that the benchmarks start.
+    - name: Build and start the benchmarks
+      run: |
+          cmake --build build -j $(nproc) --target benchmark_jacobian_timing
+          ./build/bin/benchmark_jacobian_timing --benchmark_min_time=0.001s
 
   build:
     name: ${{ matrix.config.name }}
