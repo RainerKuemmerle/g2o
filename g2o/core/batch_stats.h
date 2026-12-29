@@ -37,6 +37,12 @@ namespace g2o {
 
 /**
  * \brief statistics about the optimization
+ *
+ * One entry per iteration of the optimization. Times and iteration counts are
+ * the sums over everything done in the iteration, e.g., all trials of
+ * Levenberg-Marquardt or Dogleg. Sizes and numbers of non-zeros are the last
+ * values. computeMarginals() of the optimizer adds to the last iteration.
+ * Values which an algorithm or solver does not provide are zero.
  */
 struct G2O_CORE_API G2OBatchStatistics {
   G2OBatchStatistics();

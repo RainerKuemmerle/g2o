@@ -617,7 +617,7 @@ bool BlockSolver<Traits>::solve() {
     bool ok = linearSolver_->solve(*Hpp_, x_.get(), b_.get());
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
-      globalStats->timeLinearSolver = get_monotonic_time() - t;
+      globalStats->timeLinearSolver += get_monotonic_time() - t;
       globalStats->hessianDimension = globalStats->hessianPoseDimension =
           Hpp_->cols();
     }
@@ -639,7 +639,7 @@ bool BlockSolver<Traits>::solve() {
 
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->timeSchurComplement = get_monotonic_time() - t;
+    globalStats->timeSchurComplement += get_monotonic_time() - t;
   }
 
   t = get_monotonic_time();
@@ -647,7 +647,7 @@ bool BlockSolver<Traits>::solve() {
   bool solvedPoses =
       numPoses_ == 0 || linearSolver_->solve(*Hschur_, x_.get(), bschur_.get());
   if (globalStats) {
-    globalStats->timeLinearSolver = get_monotonic_time() - t;
+    globalStats->timeLinearSolver += get_monotonic_time() - t;
     globalStats->hessianPoseDimension = Hpp_->cols();
     globalStats->hessianLandmarkDimension = Hll_->cols();
     globalStats->hessianDimension = globalStats->hessianPoseDimension +
@@ -711,7 +711,7 @@ bool BlockSolver<Traits>::computeMarginals(
                          });
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->timeMarginals = get_monotonic_time() - t;
+    globalStats->timeMarginals += get_monotonic_time() - t;
   }
   return ok;
 }

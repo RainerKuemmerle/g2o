@@ -499,15 +499,23 @@ int SparseOptimizer::optimize(int iterations, bool online) {
     return -1;
   }
 
+  // one entry per iteration which is run, reserved to keep the pointers valid
   batchStatistics_.clear();
-  if (computeBatchStatistics_) batchStatistics_.resize(iterations);
+  if (computeBatchStatistics_)
+    batchStatistics_.reserve((std::max)(iterations, 0));
+  // do not leave the global pointer referring to our statistics
+  const internal::ScopeExit resetStatistics([this] {
+    if (computeBatchStatistics_) G2OBatchStatistics::setGlobalStats(nullptr);
+  });
 
   OptimizationAlgorithm::SolverResult result = OptimizationAlgorithm::kOk;
   for (int i = 0; i < iterations && !terminate() && ok; i++) {
     preIteration(i);
 
+    G2OBatchStatistics* currentStatistics = nullptr;
     if (computeBatchStatistics_) {
-      G2OBatchStatistics& cstat = batchStatistics_[i];
+      G2OBatchStatistics& cstat = batchStatistics_.emplace_back();
+      currentStatistics = &cstat;
       G2OBatchStatistics::setGlobalStats(&cstat);
       cstat.iteration = i;
       cstat.numEdges = activeEdges_.size();
@@ -519,11 +527,11 @@ int SparseOptimizer::optimize(int iterations, bool online) {
     ok = (result == OptimizationAlgorithm::kOk);
 
     bool errorComputed = false;
-    if (computeBatchStatistics_) {
+    if (computeBatchStatistics_ && currentStatistics) {
       computeActiveErrors();
       errorComputed = true;
-      batchStatistics_[i].chi2 = activeRobustChi2();
-      batchStatistics_[i].timeIteration = get_monotonic_time() - ts;
+      currentStatistics->chi2 = activeRobustChi2();
+      currentStatistics->timeIteration = get_monotonic_time() - ts;
     }
 
     if (verbose()) {
@@ -686,6 +694,14 @@ bool SparseOptimizer::computeMarginals(
         "setAlgorithm()");
     return false;
   }
+
+  // the statistics of the marginals are added to the last iteration
+  G2OBatchStatistics* previousStatistics = G2OBatchStatistics::globalStats();
+  const internal::ScopeExit restoreStatistics([previousStatistics] {
+    G2OBatchStatistics::setGlobalStats(previousStatistics);
+  });
+  if (computeBatchStatistics_ && !batchStatistics_.empty())
+    G2OBatchStatistics::setGlobalStats(&batchStatistics_.back());
 
   return algorithm_->computeMarginals(spinv, blockIndices);
 }

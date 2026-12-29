@@ -170,6 +170,8 @@ std::atomic<bool> stop = false;  // before: bool
 optimizer.setForceStopFlag(&stop);
 ```
 
+The batch statistics have one entry per iteration which was run, `batchStatistics()` can be shorter than the number of iterations passed to `optimize()`. Times and iteration counts are the sums over an iteration. `G2OBatchStatistics::globalStats()` is `nullptr` after `optimize()` computing them.
+
 ## Own vertices and edges
 
 ```cpp

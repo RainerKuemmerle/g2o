@@ -106,7 +106,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
   optimizer_->computeActiveErrors();
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->timeResiduals = get_monotonic_time() - t;
+    globalStats->timeResiduals += get_monotonic_time() - t;
     t = get_monotonic_time();
   }
 
@@ -114,7 +114,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
 
   solver_.buildSystem();
   if (globalStats) {
-    globalStats->timeQuadraticForm = get_monotonic_time() - t;
+    globalStats->timeQuadraticForm += get_monotonic_time() - t;
   }
   // damping cannot repair NaN, keep the current estimate
   if (std::isnan(currentChi) ||
@@ -168,13 +168,15 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
     }
     if (ok2) optimizer_->update(solver_.x());
     if (globalStats) {
-      globalStats->timeUpdate = get_monotonic_time() - t;
+      globalStats->timeUpdate += get_monotonic_time() - t;
     }
 
     // restore the diagonal
     solver_.restoreDiagonal();
 
+    if (globalStats) t = get_monotonic_time();
     optimizer_->computeActiveErrors();
+    if (globalStats) globalStats->timeResiduals += get_monotonic_time() - t;
     const double tempChi = ok2 ? optimizer_->activeRobustChi2()
                                : std::numeric_limits<double>::max();
 

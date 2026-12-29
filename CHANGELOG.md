@@ -41,6 +41,8 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
 - `numConnectedComponents()` and `isConnected()` are much faster for graphs having many components, the time was quadratic in their number.
+- The batch statistics have one entry per iteration which was run instead of one per requested iteration. Times and iteration counts are the sums over the trials of an iteration.
+- `G2OBatchStatistics::globalStats()` is not set anymore after `optimize()` computing batch statistics.
 - The sparse Cholesky solvers compare several orderings of the blocks if the decomposition is expensive, which reduces the fill-in.
 - The linear solvers and the block solver report a failure if the solution is not finite, e.g., due to NaN or a singular landmark. PCG also fails for a matrix which is not positive definite. The algorithms keep the estimate.
 
@@ -97,3 +99,4 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - The Hessian of a vertex referred to freed memory after the solver was destroyed or the structure was rebuilt. `hessianMap()` is empty and `solveDirect()` returns `false` if the Hessian is not mapped, g2opy: `hessian()` of such a vertex crashed.
 - Levenberg-Marquardt and Dogleg did not shorten a step which led to an error of NaN.
 - Edges missing a vertex, e.g., after `setEdgeVertex(e, i, nullptr)`, crashed `gaugeFreedom()`, `createVertexEdgeLookup()` and everything using it, e.g., `computeInitialGuess()` and `HyperDijkstra`. Such edges are ignored by the optimization.
+- Batch statistics: times of Levenberg-Marquardt were replaced by the ones of the last trial, Dogleg did not report the time for solving and updating, and the errors computed by the trials were not timed.

@@ -72,7 +72,7 @@ class LinearSolverCholmod : public LinearSolverCCS<MatrixType> {
 
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
-      globalStats->timeNumericDecomposition = get_monotonic_time() - t;
+      globalStats->timeNumericDecomposition += get_monotonic_time() - t;
       globalStats->choleskyNNZ = cholmod_.choleskyNz();
     }
 
@@ -124,7 +124,7 @@ class LinearSolverCholmod : public LinearSolverCCS<MatrixType> {
     }
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats)
-      globalStats->timeSymbolicDecomposition = get_monotonic_time() - t;
+      globalStats->timeSymbolicDecomposition += get_monotonic_time() - t;
   }
 
   void fillCholmodExt(const SparseBlockMatrix<MatrixType>& A, bool onlyValues) {
