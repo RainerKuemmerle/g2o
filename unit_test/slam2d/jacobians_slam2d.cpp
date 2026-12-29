@@ -24,6 +24,9 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <memory>
+#include <vector>
+
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/eigen_matcher.h"
 #include "unit_test/test_helper/evaluate_jacobian.h"
@@ -32,9 +35,11 @@
 #include "g2o/stuff/sampler.h"
 #include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
+#include "g2o/types/slam2d/edge_se2_lotsofxy.h"
 #include "g2o/types/slam2d/edge_se2_pointxy.h"
 #include "g2o/types/slam2d/edge_se2_pointxy_bearing.h"
 #include "g2o/types/slam2d/edge_se2_prior.h"
+#include "g2o/types/slam2d/edge_se2_xyprior.h"
 
 using namespace g2o;  // NOLINT
 
@@ -206,5 +211,55 @@ TEST(Slam2D, EdgeSE2PointXYBearingJacobian) {
      * provide golden data. */
     evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace,
                      [](const double, const double) { return 1e-3; });
+  }
+}
+
+TEST(Slam2D, EdgeSE2XYPriorJacobian) {
+  auto v1 = std::make_shared<VertexSE2>();
+  v1->setId(0);
+
+  EdgeSE2XYPrior e;
+  e.setVertex(0, v1);
+  e.setInformation(EdgeSE2XYPrior::InformationType::Identity());
+
+  JacobianWorkspace jacobianWorkspace;
+  JacobianWorkspace numericJacobianWorkspace;
+  numericJacobianWorkspace.updateSize(e);
+  numericJacobianWorkspace.allocate();
+
+  for (int k = 0; k < 1000; ++k) {
+    v1->setEstimate(randomSE2());
+    e.setMeasurement(Eigen::Vector2d::Random());
+
+    evaluateJacobianUnary(e, jacobianWorkspace, numericJacobianWorkspace);
+  }
+}
+
+TEST(Slam2D, EdgeSE2LotsOfXYJacobian) {
+  for (const int numPoints : {1, 2, 5}) {
+    EdgeSE2LotsOfXY e;
+    e.resize(numPoints + 1);
+
+    auto pose = std::make_shared<VertexSE2>();
+    pose->setId(0);
+    e.setVertex(0, pose);
+    std::vector<std::shared_ptr<VertexPointXY>> points;
+    for (int i = 0; i < numPoints; ++i) {
+      points.emplace_back(std::make_shared<VertexPointXY>());
+      points.back()->setId(i + 1);
+      e.setVertex(i + 1, points.back());
+    }
+
+    JacobianWorkspace jacobianWorkspace;
+    // small values, otherwise the numeric Jacobian is not accurate enough
+    for (int k = 0; k < 200; ++k) {
+      const Vector3 p = Vector3::Random();
+      pose->setEstimate(SE2(0.5 * p.x(), 0.5 * p.y(), M_PI * p.z()));
+      for (const auto& point : points)
+        point->setEstimate(0.5 * Eigen::Vector2d::Random());
+      e.setMeasurement(0.5 * VectorX::Random(2L * numPoints));
+
+      evaluateJacobianVariable(e, jacobianWorkspace);
+    }
   }
 }

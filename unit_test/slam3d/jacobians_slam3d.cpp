@@ -25,6 +25,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <memory>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/evaluate_jacobian.h"
@@ -37,6 +38,7 @@
 #include "g2o/types/slam3d/dquat2mat.h"
 #include "g2o/types/slam3d/edge_pointxyz.h"
 #include "g2o/types/slam3d/edge_se3.h"
+#include "g2o/types/slam3d/edge_se3_lotsofxyz.h"
 #include "g2o/types/slam3d/edge_se3_offset.h"
 #include "g2o/types/slam3d/edge_se3_pointxyz.h"
 #include "g2o/types/slam3d/edge_se3_pointxyz_depth.h"
@@ -410,5 +412,35 @@ TEST(Slam3D, EdgeSE3PointXYZDisparityJacobian) {
 
     evaluateJacobian(*e, jacobianWorkspace, numericJacobianWorkspace,
                      conservative_depth_epsilon);
+  }
+}
+
+TEST(Slam3D, EdgeSE3LotsOfXYZJacobian) {
+  for (const int numPoints : {1, 2, 5}) {
+    EdgeSE3LotsOfXYZ e;
+    e.resize(numPoints + 1);
+
+    auto pose = std::make_shared<VertexSE3>();
+    pose->setId(0);
+    e.setVertex(0, pose);
+    std::vector<std::shared_ptr<VertexPointXYZ>> points;
+    for (int i = 0; i < numPoints; ++i) {
+      points.emplace_back(std::make_shared<VertexPointXYZ>());
+      points.back()->setId(i + 1);
+      e.setVertex(i + 1, points.back());
+    }
+
+    JacobianWorkspace jacobianWorkspace;
+    // small values, otherwise the numeric Jacobian is not accurate enough
+    for (int k = 0; k < 50; ++k) {
+      Isometry3 randomPose = internal::randomIsometry3();
+      randomPose.translation() *= 0.5;
+      pose->setEstimate(randomPose);
+      for (const auto& point : points)
+        point->setEstimate(0.5 * Eigen::Vector3d::Random());
+      e.setMeasurement(0.5 * VectorX::Random(3L * numPoints));
+
+      evaluateJacobianVariable(e, jacobianWorkspace);
+    }
   }
 }
