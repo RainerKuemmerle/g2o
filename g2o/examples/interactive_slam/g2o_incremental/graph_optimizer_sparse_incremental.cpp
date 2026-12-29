@@ -150,6 +150,7 @@ int SparseOptimizerIncremental::optimize(int iterations, bool online) {
 
         for (const auto& it : eset) {
           auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it);
+          if (e->numUndefinedVertices()) continue;
           auto* v1 =
               static_cast<OptimizableGraph::Vertex*>(e->vertices()[0].get());
           auto* v2 =

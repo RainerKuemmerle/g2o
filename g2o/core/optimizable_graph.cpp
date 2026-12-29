@@ -844,7 +844,8 @@ bool OptimizableGraph::verifyInformationMatrices(bool verbose) const {
       if (verbose) {
         std::vector<IdType> ids;
         ids.reserve(e->vertices().size());
-        for (const auto& v : e->vertices()) ids.push_back(v->id());
+        for (const auto& v : e->vertices())
+          ids.push_back(v ? v->id() : IdType{HyperGraph::kUnassignedId});
         if (!isSymmetric)
           G2O_WARN("Information Matrix for an edge is not symmetric: {}",
                    strJoin(ids.begin(), ids.end(), " "));

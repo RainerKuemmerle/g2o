@@ -132,6 +132,7 @@ void HyperDijkstra::shortestPaths(HyperGraph::VertexSet& vset,
     }
 
     for (const auto& edge : u_edges.first->second) {
+      if (edge->numUndefinedVertices()) continue;
       if (directed && edge->vertex(0) != u) continue;
 
       for (size_t i = 0; i < edge->vertices().size(); ++i) {
