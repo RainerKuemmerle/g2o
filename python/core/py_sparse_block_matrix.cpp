@@ -11,6 +11,14 @@
 namespace g2o {
 
 namespace {
+void checkBlockIndex(int index, size_t size, const char* name) {
+  if (index >= 0 && static_cast<size_t>(index) < size) return;
+  const std::string msg = std::string(name) + " block index " +
+                          std::to_string(index) + " out of range [0, " +
+                          std::to_string(size) + ")";
+  throw py::index_error(msg.c_str());
+}
+
 template <class MatrixType = MatrixX>
 void templatedSparseBlockMatrix(py::module_& m, const std::string& suffix) {
   using CLS = SparseBlockMatrix<MatrixType>;
@@ -20,20 +28,54 @@ void templatedSparseBlockMatrix(py::module_& m, const std::string& suffix) {
       .def("clear", &CLS::clear, "dealloc"_a = false)
       .def("cols", &CLS::cols)
       .def("rows", &CLS::rows)
-      .def("block",
-           static_cast<const MatrixType* (CLS::*)(int, int) const>(&CLS::block),
-           "r"_a, "c"_a, py::rv_policy::reference_internal)
+      .def(
+          "block",
+          [](const CLS& sparse_block, int r, int c) {
+            checkBlockIndex(r, sparse_block.rowBlockIndices().size(), "row");
+            checkBlockIndex(c, sparse_block.blockCols().size(), "column");
+            return sparse_block.block(r, c);
+          },
+          "r"_a, "c"_a, py::rv_policy::reference_internal,
+          py::sig("def block(self, r: int, c: int) -> "
+                  "numpy.typing.NDArray[numpy.float64] | None"))
       .def(
           "has_block",
           [](const CLS& sparse_block, int r, int c) {
-            auto it = sparse_block.blockCols()[c].find(r);
-            return (it != sparse_block.blockCols()[c].end());
+            if (c < 0 ||
+                static_cast<size_t>(c) >= sparse_block.blockCols().size())
+              return false;
+            const auto& col = sparse_block.blockCols()[c];
+            return col.find(r) != col.end();
           },
           "r"_a, "c"_a)
-      .def("rows_of_block", &CLS::rowsOfBlock)
-      .def("cols_of_block", &CLS::colsOfBlock)
-      .def("row_base_of_block", &CLS::rowBaseOfBlock)
-      .def("col_base_of_block", &CLS::colBaseOfBlock)
+      .def(
+          "rows_of_block",
+          [](const CLS& sparse_block, int r) {
+            checkBlockIndex(r, sparse_block.rowBlockIndices().size(), "row");
+            return sparse_block.rowsOfBlock(r);
+          },
+          "r"_a)
+      .def(
+          "cols_of_block",
+          [](const CLS& sparse_block, int c) {
+            checkBlockIndex(c, sparse_block.colBlockIndices().size(), "column");
+            return sparse_block.colsOfBlock(c);
+          },
+          "c"_a)
+      .def(
+          "row_base_of_block",
+          [](const CLS& sparse_block, int r) {
+            checkBlockIndex(r, sparse_block.rowBlockIndices().size(), "row");
+            return sparse_block.rowBaseOfBlock(r);
+          },
+          "r"_a)
+      .def(
+          "col_base_of_block",
+          [](const CLS& sparse_block, int c) {
+            checkBlockIndex(c, sparse_block.colBlockIndices().size(), "column");
+            return sparse_block.colBaseOfBlock(c);
+          },
+          "c"_a)
       .def("non_zeros", &CLS::nonZeros)
       .def("non_zeros_blocks", &CLS::nonZeroBlocks)
       .def("scale", &CLS::scale)
