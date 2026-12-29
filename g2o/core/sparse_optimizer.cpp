@@ -30,6 +30,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -577,8 +578,22 @@ void SparseOptimizer::setComputeBatchStatistics(bool computeBatchStatistics) {
   computeBatchStatistics_ = computeBatchStatistics;
 }
 
+namespace {
+//! sort a container whose first elements up to numSorted are already sorted
+template <typename Container, typename Compare>
+void sortAppended(Container& container, size_t numSorted, Compare compare) {
+  const auto middle = container.begin() + numSorted;
+  std::sort(middle, container.end(), compare);
+  if (middle == container.begin() || middle == container.end()) return;
+  if (compare(*middle, *std::prev(middle)))
+    std::inplace_merge(container.begin(), middle, container.end(), compare);
+}
+}  // namespace
+
 bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
                                            HyperGraph::EdgeSet& eset) {
+  const size_t numVertices = activeVertices_.size();
+  const size_t numEdges = activeEdges_.size();
   HyperGraph::VertexContainer newVertices;
   newVertices.reserve(vset.size());
   activeVertices_.reserve(activeVertices_.size() + vset.size());
@@ -608,6 +623,9 @@ bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
       v->setHessianIndex(-1);
     }
   }
+  // keep the order, which is required by findActiveVertex() / findActiveEdge()
+  sortAppended(activeVertices_, numVertices, VertexIDCompare());
+  sortAppended(activeEdges_, numEdges, EdgeIDCompare());
 
   if (newVertices.size() != vset.size()) {
     G2O_ERROR("something went wrong, size mismatch {} != {}", vset.size(),

@@ -168,6 +168,51 @@ TEST(OptimizationBasics, ActionCalls) {
   optimizer->optimize(kNumIter);
 }
 
+// finding an active vertex or edge requires sorted containers
+TEST(OptimizationBasics, FindActiveAfterUpdateInitialization) {
+  auto optimizer = g2o::internal::createOptimizerForTests();
+  constexpr int kOffset = 100;
+  g2o::HyperGraph::VertexSet newVertices;
+  g2o::HyperGraph::EdgeSet newEdges;
+  const auto addPose = [&](int id, int previous) {
+    auto v = std::make_shared<g2o::VertexSE2>();
+    v->setId(id);
+    optimizer->addVertex(v);
+    newVertices.insert(v);
+    if (previous < 0) return;
+    auto e = std::make_shared<g2o::EdgeSE2>();
+    e->setVertex(0, optimizer->vertex(previous));
+    e->setVertex(1, v);
+    e->setMeasurement(g2o::SE2(1., 0., 0.));
+    optimizer->addEdge(e);
+    newEdges.insert(e);
+  };
+
+  addPose(kOffset, -1);
+  optimizer->vertex(kOffset)->setFixed(true);
+  addPose(kOffset + 1, kOffset);
+  ASSERT_TRUE(optimizer->initializeOptimization());
+  ASSERT_EQ(1, optimizer->optimize(1));
+
+  // the new IDs are smaller and larger than the present ones
+  newVertices.clear();
+  newEdges.clear();
+  for (int i = 0; i < 20; ++i) {
+    addPose(i, i == 0 ? kOffset : i - 1);
+    addPose(kOffset + 2 + i, kOffset + 1 + i);
+  }
+  ASSERT_TRUE(optimizer->updateInitialization(newVertices, newEdges));
+  EXPECT_THAT(optimizer->activeVertices(), SizeIs(42));
+  EXPECT_THAT(optimizer->activeEdges(), SizeIs(41));
+  for (const auto& v : optimizer->activeVertices())
+    EXPECT_NE(optimizer->activeVertices().end(),
+              optimizer->findActiveVertex(v.get()));
+  for (const auto& e : optimizer->activeEdges())
+    EXPECT_NE(optimizer->activeEdges().end(),
+              optimizer->findActiveEdge(e.get()));
+  EXPECT_EQ(1, optimizer->optimize(1, true));
+}
+
 // a prior which is not active must not initialize the vertex
 TEST(OptimizationBasics, InitialGuessIgnoresInactivePrior) {
   auto optimizer = g2o::internal::createOptimizerForTests();
