@@ -24,9 +24,15 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "gtest/gtest.h"
+#include <memory>
 
+#include "gtest/gtest.h"
+#include "unit_test/test_helper/evaluate_jacobian.h"
+#include "unit_test/test_helper/random_state.h"
+
+#include "g2o/core/jacobian_workspace.h"
 #include "g2o/types/icp/types_icp.h"
+#include "g2o/types/slam3d/vertex_se3.h"
 
 using namespace g2o;
 
@@ -66,5 +72,27 @@ TEST(IcpRotation, RotationMatrix) {
       checkRotationMatrix(edge.R0);
       checkRotationMatrix(edge.R1);
     }
+  }
+}
+
+TEST(Icp, EdgeVVGicpJacobian) {
+  auto v0 = std::make_shared<VertexSE3>();
+  v0->setId(0);
+  auto v1 = std::make_shared<VertexSE3>();
+  v1->setId(1);
+  EdgeVVGicp e;
+  e.setVertex(0, v0);
+  e.setVertex(1, v1);
+
+  JacobianWorkspace jacobianWorkspace;
+  JacobianWorkspace numericJacobianWorkspace;
+  for (int k = 0; k < 100; ++k) {
+    v0->setEstimate(internal::randomIsometry3());
+    v1->setEstimate(internal::randomIsometry3());
+    EdgeGICP measurement;
+    measurement.pos0 = Vector3::Random();
+    measurement.pos1 = Vector3::Random();
+    e.setMeasurement(measurement);
+    evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace);
   }
 }

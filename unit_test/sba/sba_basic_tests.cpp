@@ -24,6 +24,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cstddef>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -34,18 +35,26 @@
 #include "unit_test/test_helper/typed_basic_tests.h"
 
 #include "g2o/config.h"
+#include "g2o/core/base_binary_edge.h"
+#include "g2o/core/base_fixed_sized_edge.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/factory.h"
 #include "g2o/core/io/io_format.h"
+#include "g2o/core/jacobian_workspace.h"
+#include "g2o/core/optimizable_graph.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/types/sba/edge_project_p2mc.h"
 #include "g2o/types/sba/edge_project_p2sc.h"
+#include "g2o/types/sba/edge_project_psi2uv.h"
 #include "g2o/types/sba/edge_project_stereo_xyz.h"
 #include "g2o/types/sba/edge_project_stereo_xyz_onlypose.h"
 #include "g2o/types/sba/edge_project_xyz.h"
+#include "g2o/types/sba/edge_project_xyz2uv.h"
 #include "g2o/types/sba/edge_project_xyz_onlypose.h"
 #include "g2o/types/sba/edge_sba_cam.h"
 #include "g2o/types/sba/edge_sba_scale.h"
 #include "g2o/types/sba/edge_se3_expmap.h"
+#include "g2o/types/sba/parameter_cameraparameters.h"
 #include "g2o/types/sba/vertex_cam.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
 #include "g2o/types/slam3d/vertex_pointxyz.h"
@@ -346,5 +355,102 @@ TEST(SBA, LoadCameraParametersOfOlderVersions) {
             ? std::vector<double>{100, 200, 300, 400}
             : g2o::EdgeSE3ProjectXYZ().additionalValues();
     EXPECT_EQ(expected, edge->additionalValues());
+  }
+}
+
+namespace {
+/**
+ * A camera of unit focal length, poses close to the identity and points in
+ * front of them
+ */
+g2o::SE3Quat poseCloseToIdentity() {
+  g2o::Vector6 update = 0.2 * g2o::Vector6::Random();
+  return g2o::SE3Quat::exp(update);
+}
+
+g2o::Vector3 pointInFront() {
+  return g2o::Vector3::Random() + g2o::Vector3(0., 0., 4.);
+}
+
+//! compare the Jacobians of an edge with the numeric ones of its base class
+template <typename Base, typename EdgeType>
+void compareWithNumericJacobians(EdgeType& e) {
+  g2o::JacobianWorkspace workspace;
+  workspace.updateSize(e);
+  workspace.allocate();
+  std::vector<g2o::MatrixX> analytic;
+  analytic.reserve(e.vertices().size());
+  e.Base::linearizeOplus(workspace);
+  for (std::size_t i = 0; i < e.vertices().size(); ++i)
+    analytic.emplace_back(e.jacobian(i));
+  e.Base::linearizeOplus();
+  for (std::size_t i = 0; i < e.vertices().size(); ++i)
+    EXPECT_TRUE(analytic[i].isApprox(e.jacobian(i), 1e-5))
+        << "vertex " << i << "\nanalytic\n"
+        << analytic[i] << "\nnumeric\n"
+        << e.jacobian(i);
+}
+}  // namespace
+
+TEST(SBA, EdgeProjectXYZ2UVJacobian) {
+  g2o::OptimizableGraph graph;
+  auto camera =
+      std::make_shared<g2o::CameraParameters>(1., g2o::Vector2(0.5, 0.5), 0.);
+  camera->setId(0);
+  graph.addParameter(camera);
+  auto point = std::make_shared<g2o::VertexPointXYZ>();
+  point->setId(0);
+  graph.addVertex(point);
+  auto pose = std::make_shared<g2o::VertexSE3Expmap>();
+  pose->setId(1);
+  graph.addVertex(pose);
+  auto e = std::make_shared<g2o::EdgeProjectXYZ2UV>();
+  e->setVertex(0, point);
+  e->setVertex(1, pose);
+  e->setParameterId(0, 0);
+  ASSERT_TRUE(graph.addEdge(e));
+
+  for (int k = 0; k < 100; ++k) {
+    point->setEstimate(pointInFront());
+    pose->setEstimate(poseCloseToIdentity());
+    e->setMeasurement(g2o::Vector2::Random());
+    compareWithNumericJacobians<g2o::BaseBinaryEdge<
+        2, g2o::Vector2, g2o::VertexPointXYZ, g2o::VertexSE3Expmap>>(*e);
+  }
+}
+
+TEST(SBA, EdgeProjectPSI2UVJacobian) {
+  g2o::OptimizableGraph graph;
+  auto camera =
+      std::make_shared<g2o::CameraParameters>(1., g2o::Vector2(0.5, 0.5), 0.);
+  camera->setId(0);
+  graph.addParameter(camera);
+  auto point = std::make_shared<g2o::VertexPointXYZ>();
+  point->setId(0);
+  graph.addVertex(point);
+  auto pose = std::make_shared<g2o::VertexSE3Expmap>();
+  pose->setId(1);
+  graph.addVertex(pose);
+  auto anchor = std::make_shared<g2o::VertexSE3Expmap>();
+  anchor->setId(2);
+  graph.addVertex(anchor);
+  auto e = std::make_shared<g2o::EdgeProjectPSI2UV>();
+  e->setVertex(0, point);
+  e->setVertex(1, pose);
+  e->setVertex(2, anchor);
+  e->setParameterId(0, 0);
+  ASSERT_TRUE(graph.addEdge(e));
+
+  for (int k = 0; k < 100; ++k) {
+    // inverse depth coordinates of a point in front of the anchor
+    const g2o::Vector3 x = pointInFront();
+    point->setEstimate(g2o::Vector3(x[0] / x[2], x[1] / x[2], 1. / x[2]));
+    pose->setEstimate(poseCloseToIdentity());
+    anchor->setEstimate(poseCloseToIdentity());
+    e->setMeasurement(g2o::Vector2::Random());
+    compareWithNumericJacobians<
+        g2o::BaseFixedSizedEdge<2, g2o::Vector2, g2o::VertexPointXYZ,
+                                g2o::VertexSE3Expmap, g2o::VertexSE3Expmap>>(
+        *e);
   }
 }

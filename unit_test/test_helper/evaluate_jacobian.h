@@ -28,7 +28,9 @@
 #define EVALUATE_JACOBIAN_H
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
+#include <vector>
 
 #include "Eigen/Core"
 #include "eigen_matcher.h"
@@ -36,7 +38,9 @@
 
 #include "g2o/core/base_binary_edge.h"
 #include "g2o/core/base_unary_edge.h"
+#include "g2o/core/base_variable_sized_edge.h"
 #include "g2o/core/eigen_types.h"
+#include "g2o/core/jacobian_workspace.h"
 
 namespace g2o {
 
@@ -134,6 +138,37 @@ void evaluateJacobian(EdgeType& e, JacobianWorkspace& jacobianWorkspace,
     VectorX::ConstMapType a(jacobianWorkspace.workspaceForVertex(i), numElems);
     EXPECT_THAT(internal::print_wrap(a),
                 internal::JacobianApproxEqual(internal::print_wrap(n), eps));
+  }
+}
+
+template <int D, typename E>
+void evaluateJacobianVariable(BaseVariableSizedEdge<D, E>& e,
+                              JacobianWorkspace& jacobianWorkspace,
+                              const EpsilonFunction& eps = internal::epsilon) {
+  jacobianWorkspace.updateSize(e);
+  jacobianWorkspace.allocate();
+  // map the Jacobians and overwrite them, so that entries which are not written
+  // by the edge, e.g., in the zero blocks, are detected
+  e.linearizeOplus(jacobianWorkspace);
+  std::vector<MatrixX> analytic;
+  for (std::size_t i = 0; i < e.vertices().size(); ++i) {
+    MatrixX garbage = e.jacobian(i);
+    garbage.setConstant(1e9);
+    e.setJacobian(i, garbage);
+  }
+  e.linearizeOplus(jacobianWorkspace);
+  for (std::size_t i = 0; i < e.vertices().size(); ++i)
+    analytic.emplace_back(e.jacobian(i));
+
+  // compute the numeric Jacobians into the mapped workspace
+  e.BaseVariableSizedEdge<D, E>::linearizeOplus();
+
+  for (std::size_t i = 0; i < e.vertices().size(); ++i) {
+    const MatrixX numeric = e.jacobian(i);
+    EXPECT_THAT(
+        internal::print_wrap(analytic[i]),
+        internal::JacobianApproxEqual(internal::print_wrap(numeric), eps))
+        << "vertex " << i;
   }
 }
 

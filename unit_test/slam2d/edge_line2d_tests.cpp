@@ -27,8 +27,10 @@
 #include <memory>
 
 #include "gtest/gtest.h"
+#include "unit_test/test_helper/evaluate_jacobian.h"
 
 #include "g2o/core/eigen_types.h"
+#include "g2o/core/jacobian_workspace.h"
 #include "g2o/types/slam2d_addons/edge_line2d.h"
 #include "g2o/types/slam2d_addons/line_2d.h"
 #include "g2o/types/slam2d_addons/vertex_line2d.h"
@@ -47,4 +49,24 @@ TEST(EdgeLine2D, ErrorIsNormalized) {
   e.computeError();
   EXPECT_NEAR(0.0831853, e.error()(0), 1e-6);
   EXPECT_NEAR(0., e.error()(1), 1e-12);
+}
+
+TEST(EdgeLine2D, Jacobian) {
+  auto l1 = std::make_shared<g2o::VertexLine2D>();
+  l1->setId(0);
+  auto l2 = std::make_shared<g2o::VertexLine2D>();
+  l2->setId(1);
+  g2o::EdgeLine2D e;
+  e.setVertex(0, l1);
+  e.setVertex(1, l2);
+
+  g2o::JacobianWorkspace jacobianWorkspace;
+  g2o::JacobianWorkspace numericJacobianWorkspace;
+  for (int k = 0; k < 100; ++k) {
+    // the angles are small enough for the error to not wrap around
+    l1->setEstimate(g2o::Line2D(g2o::Vector2::Random()));
+    l2->setEstimate(g2o::Line2D(g2o::Vector2::Random()));
+    e.setMeasurement(g2o::Line2D(g2o::Vector2::Random()));
+    g2o::evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace);
+  }
 }
