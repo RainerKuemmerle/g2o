@@ -230,7 +230,7 @@ bool LinearSolverPCG<MatrixType>::solve(const SparseBlockMatrix<MatrixType>& A,
   residual_ = ok ? 0.5 * dn : -1.;
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->iterationsLinearSolver = iteration;
+    globalStats->iterationsLinearSolver += iteration;
   }
 
   return ok;

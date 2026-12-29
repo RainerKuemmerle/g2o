@@ -102,7 +102,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
   optimizer_->computeActiveErrors();
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->timeResiduals = get_monotonic_time() - t;
+    globalStats->timeResiduals += get_monotonic_time() - t;
     t = get_monotonic_time();
   }
 
@@ -110,7 +110,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
 
   solver_.buildSystem();
   if (globalStats) {
-    globalStats->timeQuadraticForm = get_monotonic_time() - t;
+    globalStats->timeQuadraticForm += get_monotonic_time() - t;
   }
 
   VectorX::ConstMapType b(solver_.b(), solver_.vectorSize());
@@ -143,6 +143,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
       const double minLambda = cst(1e-12);
       const double maxLambda = cst(1e3);
       solvedGaussNewton = true;
+      if (globalStats) t = get_monotonic_time();
       // apply a damping factor to enforce positive definite Hessian, if the
       // matrix appeared to be not positive definite in at least one iteration
       // before. We apply a damping factor to obtain a PD matrix.
@@ -164,11 +165,15 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
             currentLambda_ *= lamdbaFactor_->value();
             if (currentLambda_ > maxLambda) {
               currentLambda_ = maxLambda;
+              if (globalStats)
+                globalStats->timeLinearSolution += get_monotonic_time() - t;
               return kFail;
             }
           }
         }
       }
+      if (globalStats)
+        globalStats->timeLinearSolution += get_monotonic_time() - t;
       hgnNorm = VectorX::ConstMapType(solver_.x(), solver_.vectorSize()).norm();
     }
 
@@ -214,8 +219,14 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmDogleg::solve(
 
     // apply the update and see what happens
     optimizer_->push();
+    if (globalStats) t = get_monotonic_time();
     optimizer_->update(hdl_.data());
+    if (globalStats) {
+      globalStats->timeUpdate += get_monotonic_time() - t;
+      t = get_monotonic_time();
+    }
     optimizer_->computeActiveErrors();
+    if (globalStats) globalStats->timeResiduals += get_monotonic_time() - t;
     const double newChi = optimizer_->activeRobustChi2();
     const double nonLinearGain = currentChi - newChi;
     if (fabs(linearGain) < 1e-12) linearGain = cst(1e-12);

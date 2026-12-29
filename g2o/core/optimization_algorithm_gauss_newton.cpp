@@ -55,7 +55,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmGaussNewton::solve(
   optimizer_->computeActiveErrors();
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
-    globalStats->timeResiduals = get_monotonic_time() - t;
+    globalStats->timeResiduals += get_monotonic_time() - t;
   }
 
   if (iteration == 0 &&
@@ -70,13 +70,13 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmGaussNewton::solve(
   t = get_monotonic_time();
   solver_.buildSystem();
   if (globalStats) {
-    globalStats->timeQuadraticForm = get_monotonic_time() - t;
+    globalStats->timeQuadraticForm += get_monotonic_time() - t;
     t = get_monotonic_time();
   }
 
   ok = solver_.solve();
   if (globalStats) {
-    globalStats->timeLinearSolution = get_monotonic_time() - t;
+    globalStats->timeLinearSolution += get_monotonic_time() - t;
     t = get_monotonic_time();
   }
 
@@ -85,7 +85,7 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmGaussNewton::solve(
 
   optimizer_->update(solver_.x());
   if (globalStats) {
-    globalStats->timeUpdate = get_monotonic_time() - t;
+    globalStats->timeUpdate += get_monotonic_time() - t;
   }
   return kOk;
 }

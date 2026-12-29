@@ -78,7 +78,7 @@ class LinearSolverCSparse : public LinearSolverCCS<MatrixType> {
 
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
-      globalStats->timeNumericDecomposition = get_monotonic_time() - t;
+      globalStats->timeNumericDecomposition += get_monotonic_time() - t;
       globalStats->choleskyNNZ = static_cast<size_t>(csparse_.choleskyNz());
     }
 
@@ -129,7 +129,7 @@ class LinearSolverCSparse : public LinearSolverCCS<MatrixType> {
     }
     G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
     if (globalStats) {
-      globalStats->timeSymbolicDecomposition = get_monotonic_time() - t;
+      globalStats->timeSymbolicDecomposition += get_monotonic_time() - t;
     }
   }
 
