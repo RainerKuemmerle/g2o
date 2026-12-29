@@ -117,6 +117,8 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
   void setJacobian(int i, const Eigen::Ref<MatrixX>& jacobian) {
     JacobianType& target = jacobianOplus_.at(i);  // checks the index
     OptimizableGraph::Vertex* vi = vertexRaw(i);
+    if (vi == nullptr)
+      throw std::runtime_error("Jacobian of an incomplete edge");
     if (jacobian.rows() != dimension_ || jacobian.cols() != vi->dimension()) {
       std::stringstream ex_reason;
       ex_reason << "Jacobian dimension mismatching. Expected " << dimension_
