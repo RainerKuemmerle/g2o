@@ -32,6 +32,7 @@
 #include <cmath>
 #include <vector>
 
+#include "g2o/core/optimizable_graph.h"
 #include "g2o/core/optimization_algorithm.h"
 #include "g2o/core/robust_kernel.h"
 #include "g2o/core/sparse_optimizer.h"
@@ -111,7 +112,11 @@ class StructureOnlySolver : public OptimizationAlgorithm {
         auxWorkspace.allocate();
         Eigen::Matrix<double, PointDoF, PointDoF, Eigen::ColMajor> H_pp;
         H_pp.resize(v->dimension(), v->dimension());
-        double* previousHessian = v->hessianData();
+        // H_pp goes out of scope, restore the mapping also on exceptions
+        const internal::ScopeExit restoreHessian(
+            [&v, previousHessian = v->hessianData()] {
+              v->mapHessianMemory(previousHessian);
+            });
         v->mapHessianMemory(H_pp.data());
         for (int i_g = 0; i_g < num_iters; ++i_g) {
           H_pp.setZero();
@@ -209,7 +214,6 @@ class StructureOnlySolver : public OptimizationAlgorithm {
           } while (!stop);
           if (stop) break;
         }
-        v->mapHessianMemory(previousHessian);  // H_pp goes out of scope
       }
     }
     return kOk;

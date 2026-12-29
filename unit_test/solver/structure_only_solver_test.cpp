@@ -26,12 +26,16 @@
 
 #include "g2o/solvers/structure_only/structure_only_solver.h"
 
+#include <functional>
 #include <memory>
+#include <stdexcept>
 
 #include "gtest/gtest.h"
 
 #include "g2o/core/base_fixed_sized_edge.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/optimizable_graph.h"
+#include "g2o/core/robust_kernel.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/stuff/sampler.h"
 #include "g2o/types/sba/edge_project_xyz2uv.h"
@@ -178,6 +182,18 @@ TEST_F(StructureOnlySolverTest3D, InitializationTest) {
   }
 }
 
+namespace {
+//! throws as soon as the solver has mapped its memory
+class ThrowingKernel : public g2o::RobustKernel {
+ public:
+  void robustify(double squaredError, g2o::Vector3& rho) const override {
+    if (mapped()) throw std::runtime_error("robustify");
+    rho = g2o::Vector3(squaredError, 1., 0.);
+  }
+  std::function<bool()> mapped;
+};
+}  // namespace
+
 // the memory used by the solver must not stay mapped
 TEST_F(StructureOnlySolverTest3D, DoesNotLeaveHessianMapped) {
   AddPoint3DWithObservations(g2o::Vector3(0.5, 0.0, 3.0));
@@ -187,6 +203,14 @@ TEST_F(StructureOnlySolverTest3D, DoesNotLeaveHessianMapped) {
   g2o::OptimizableGraph::VertexContainer points(point_vertices_.begin(),
                                                 point_vertices_.end());
   solver.calc(points, 2);
+  EXPECT_EQ(nullptr, points[0]->hessianData());
+
+  // also if the code of the user throws while the memory is mapped
+  auto kernel = std::make_shared<ThrowingKernel>();
+  kernel->mapped = [&] { return points[0]->hessianData() != nullptr; };
+  for (const auto& e : optimizer_->edges())
+    static_cast<g2o::OptimizableGraph::Edge*>(e.get())->setRobustKernel(kernel);
+  EXPECT_THROW(solver.calc(points, 2), std::runtime_error);
   EXPECT_EQ(nullptr, points[0]->hessianData());
 }
 
