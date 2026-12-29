@@ -48,10 +48,7 @@ void declareSimulator(py::module_& m) {
 
   py::class_<Simulator2D, Simulator>(m, "Simulator2D")
       .def(py::init<>())
-      .def(py::new_([]() { return new Simulator2D(); }))
-      .def(py::new_([](Simulator2D::Config cfg) {
-        return new Simulator2D(std::move(cfg));
-      }))
+      .def(py::init<Simulator2D::Config>(), "config"_a)
       .def_rw("config", &Simulator2D::config)
       .def("setup", &Simulator2D::setup)
       .def("simulate", &Simulator2D::simulate);
@@ -66,10 +63,7 @@ void declareSimulator(py::module_& m) {
 
   py::class_<Simulator3D, Simulator>(m, "Simulator3D")
       .def(py::init<>())
-      .def(py::new_([]() { return new Simulator3D(); }))
-      .def(py::new_([](Simulator3D::Config cfg) {
-        return new Simulator3D(std::move(cfg));
-      }))
+      .def(py::init<Simulator3D::Config>(), "config"_a)
       .def_rw("config", &Simulator3D::config)
       .def("setup", &Simulator3D::setup)
       .def("simulate", &Simulator3D::simulate);

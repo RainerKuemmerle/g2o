@@ -4,6 +4,37 @@
 
 namespace g2o {
 
+//! constructors and setter taking a translation given as type T
+template <typename T, typename CLS>
+void defTranslation(py::class_<CLS>& cls) {
+  using RotationType = Eigen::Matrix<typename CLS::Scalar, CLS::Dim, CLS::Dim>;
+  static constexpr auto kColumn = [](const py::DRef<const T>& t) {
+    if (t.cols() != 1) throw py::value_error("translation has to be a vector");
+    return t.col(0);
+  };
+
+  cls.def("__init__",
+          [](CLS* self, const py::DRef<const RotationType>& r,
+             const py::DRef<const T>& t) {
+            CLS trans = CLS::Identity();
+            trans.linear() = r;
+            trans.translation() = kColumn(t);
+            new (self) CLS(trans);
+          })
+      .def("__init__",
+           [](CLS* self, const Eigen::Quaterniond& q,
+              const py::DRef<const T>& t) {
+             CLS trans = CLS::Identity();
+             trans.linear() =
+                 q.toRotationMatrix().template block<CLS::Dim, CLS::Dim>(0, 0);
+             trans.translation() = kColumn(t);
+             new (self) CLS(trans);
+           })
+      .def("set_translation", [](CLS& trans, const py::DRef<const T>& t) {
+        trans.translation() = kColumn(t);
+      });
+}
+
 template <typename Scalar, int Dim, int Mode, int Options = Eigen::AutoAlign>
 void templatedEigenIsometry(py::module_& m, const std::string& name) {
   using CLS = Eigen::Transform<Scalar, Dim, Mode, Options>;
@@ -17,51 +48,38 @@ void templatedEigenIsometry(py::module_& m, const std::string& name) {
   using TranslationMatrixType =
       typename Eigen::Matrix<Scalar, CLS::Dim, Eigen::Dynamic>;
 
-  py::class_<CLS>(m, name.c_str())
+  py::class_<CLS> cls(m, name.c_str());
+  cls
       //.def(py::init<>())
-      .def(py::new_([]() { return new CLS(CLS::Identity()); }))
+      // py::new_ must not be mixed with __init__, it would hide the latter
+      .def("__init__", [](CLS* self) { new (self) CLS(CLS::Identity()); })
 
       .def(py::init<const CLS&>(), "other"_a)
 
-      .def(py::new_(
-          [](const py::DRef<const MatrixType>& m) { return new CLS(m); }))
-
-      .def(py::new_([](const py::DRef<const CompactMatrixType>& m) {
-        MatrixType matrix = MatrixType::Identity();
-        matrix.block(0, 0, CLS::Dim, CLS::HDim) = m;
-        return new CLS(matrix);
-      }))
-
-      .def(py::new_([](const py::DRef<const RotationMatrixType>& r,
-                       const py::DRef<const TranslationMatrixType>& t) {
-        MatrixType matrix = MatrixType::Identity();
-        matrix.block(0, 0, CLS::Dim, CLS::Dim) = r;
-        matrix.block(0, CLS::Dim, CLS::Dim, 1) = t;
-        return new CLS(matrix);
-      }))
-      .def(py::new_([](const Eigen::Quaterniond& q,
-                       const py::DRef<const TranslationMatrixType>& t) {
-        MatrixType matrix = MatrixType::Identity();
-        Eigen::Matrix<double, CLS::Dim, CLS::Dim> r =
-            q.toRotationMatrix().block(0, 0, CLS::Dim, CLS::Dim);
-        matrix.block(0, 0, CLS::Dim, CLS::Dim) = r;
-        matrix.block(0, CLS::Dim, CLS::Dim, 1) = t;
-        return new CLS(matrix);
-      }))
-
-      .def("set_rotation",
-           [](CLS& trans, const py::DRef<const RotationMatrixType>& r) {
-             trans.matrix().block(0, 0, CLS::Dim, CLS::Dim) = r;
+      .def("__init__",
+           [](CLS* self, const py::DRef<const MatrixType>& m) {
+             new (self) CLS(m);
            })
+
+      .def("__init__",
+           [](CLS* self, const py::DRef<const CompactMatrixType>& m) {
+             MatrixType matrix = MatrixType::Identity();
+             matrix.block(0, 0, CLS::Dim, CLS::HDim) = m;
+             new (self) CLS(matrix);
+           });
+
+  // a dynamic number of columns does not match 1-D arrays, hence both types
+  defTranslation<Eigen::Matrix<Scalar, Dim, 1>>(cls);
+  defTranslation<Eigen::Matrix<Scalar, Dim, Eigen::Dynamic>>(cls);
+
+  cls.def("set_rotation",
+          [](CLS& trans, const py::DRef<const RotationMatrixType>& r) {
+            trans.matrix().block(0, 0, CLS::Dim, CLS::Dim) = r;
+          })
       .def("set_rotation",
            [](CLS& trans, Eigen::Quaterniond& q) {
-             Eigen::Matrix3d r = q.toRotationMatrix();
-             trans.matrix().block(0, 0, CLS::Dim, CLS::Dim) = r;
-           })
-
-      .def("set_translation",
-           [](CLS& trans, const py::DRef<const TranslationMatrixType>& t) {
-             trans.translation() = t;
+             trans.matrix().block(0, 0, CLS::Dim, CLS::Dim) =
+                 q.toRotationMatrix().block(0, 0, CLS::Dim, CLS::Dim);
            })
 
       .def(py::self * py::self)
@@ -177,9 +195,10 @@ void templatedEigenIsometry(py::module_& m, const std::string& name) {
 void declareEigenTypes(py::module_& m) {
   py::class_<Eigen::Quaterniond>(m, "Quaternion")
       //.def(py::init<>())
-      .def(py::new_([]() {
-        return new Eigen::Quaterniond(Eigen::Quaterniond::Identity());
-      }))
+      .def("__init__",
+           [](Eigen::Quaterniond* self) {
+             new (self) Eigen::Quaterniond(Eigen::Quaterniond::Identity());
+           })
 
       .def(py::init<const Eigen::Quaterniond&>())
       .def(py::init<const Eigen::AngleAxisd&>())
@@ -244,9 +263,10 @@ void declareEigenTypes(py::module_& m) {
 
   py::class_<Eigen::Rotation2Dd>(m, "Rotation2d")
       //.def(py::init<>())
-      .def(py::new_([]() {
-        return new Eigen::Rotation2Dd(Eigen::Rotation2Dd::Identity());
-      }))
+      .def("__init__",
+           [](Eigen::Rotation2Dd* self) {
+             new (self) Eigen::Rotation2Dd(Eigen::Rotation2Dd::Identity());
+           })
       .def(py::init<Eigen::Rotation2Dd&>())
       .def(py::init<const double&>())
       .def(py::init<const Eigen::Matrix<double, 2, 2>&>())
@@ -277,9 +297,10 @@ void declareEigenTypes(py::module_& m) {
       .def_static("ientity", &Eigen::Rotation2Dd::Identity);
 
   py::class_<Eigen::AngleAxisd>(m, "AngleAxis")
-      .def(py::new_([]() {
-        return new Eigen::AngleAxisd(Eigen::AngleAxisd::Identity());
-      }))
+      .def("__init__",
+           [](Eigen::AngleAxisd* self) {
+             new (self) Eigen::AngleAxisd(Eigen::AngleAxisd::Identity());
+           })
       .def(py::init<const double&, const Eigen::Matrix<double, 3, 1>&>())
       .def(py::init<const Eigen::AngleAxisd&>())
       .def(py::init<const Eigen::Quaterniond&>())
