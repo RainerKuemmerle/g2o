@@ -29,6 +29,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: `AbstractGraph` to read, edit and write graph files without creating vertices and edges.
 - g2opy: `LinearSolverBlockCholeskySE2`, `LinearSolverBlockCholeskySE3` and `LinearSolverBlockCholeskySim3`.
 - g2opy: Further settings and states of Levenberg-Marquardt and Dogleg, e.g., `set_user_lambda_init()`.
+- `removeVertices()` removes a set of vertices and their edges visiting all the edges only once, g2opy: `remove_vertices()`.
 - g2opy: `save_subset()`. `load()` and `save()` accept any path-like filename.
 - `computeJacobians()` computes the Jacobians of a single edge outside of an optimization, `releaseJacobians()` unmaps them.
 - g2opy: `compute_jacobians()`, `create_vertex_edge_lookup()`, `CameraWithOffset` and `HyperGraphAction.ParametersIteration`.

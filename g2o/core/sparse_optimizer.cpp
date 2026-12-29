@@ -724,6 +724,18 @@ bool SparseOptimizer::removeVertex(
   return OptimizableGraph::removeVertex(v);
 }
 
+size_t SparseOptimizer::removeVertices(const HyperGraph::VertexSet& vertices) {
+  for (const auto& v : vertices) {
+    if (!v || vertex(v->id()) != v) continue;
+    if (static_cast<OptimizableGraph::Vertex*>(v.get())->hessianIndex() < 0)
+      continue;
+    clearIndexMapping();
+    ivMap_.clear();
+    break;
+  }
+  return OptimizableGraph::removeVertices(vertices);
+}
+
 bool SparseOptimizer::addComputeErrorAction(
     const std::shared_ptr<HyperGraphAction>& action) {
   std::pair<HyperGraphActionSet::iterator, bool> insertResult =

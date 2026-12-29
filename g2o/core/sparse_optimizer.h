@@ -28,6 +28,7 @@
 #define G2O_GRAPH_OPTIMIZER_CHOL_H_
 
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <ostream>
 #include <utility>
@@ -227,8 +228,11 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
    * of vertices, then the internal temporary structures are cleaned, e.g., the
    * index mapping is erased. In case you need the index mapping for
    * manipulating the graph, you have to store it in your own copy.
+   * Use removeVertices() to remove several vertices.
    */
   bool removeVertex(const std::shared_ptr<HyperGraph::Vertex>& v) override;
+  //! like removeVertex() for a set of vertices, visits all edges only once
+  size_t removeVertices(const HyperGraph::VertexSet& vertices) override;
 
   /**
    * search for an edge in _activeVertices and return the iterator pointing to

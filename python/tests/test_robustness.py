@@ -1,4 +1,4 @@
-"""Tests for adding graphs."""
+"""Tests for removing vertices and adding graphs."""
 
 # g2o will be available after conftest.py sets sys.path
 import g2opy as g2o
@@ -21,6 +21,15 @@ def chain(first_id, size):
         e.set_information(np.eye(3))
         optimizer.add_edge(e)
     return optimizer
+
+
+def test_remove_vertices():
+    optimizer = chain(0, 5)
+    vertices = {optimizer.vertex(1), optimizer.vertex(2)}
+    assert optimizer.remove_vertices(vertices) == 2
+    assert len(optimizer.vertices()) == 3
+    assert len(optimizer.edges()) == 1
+    assert optimizer.remove_vertices(vertices) == 0
 
 
 def test_add_graph():
