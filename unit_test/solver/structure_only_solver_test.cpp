@@ -441,4 +441,31 @@ TEST_F(StructureOnlySolverTest3D, EdgeWithThreeVertices) {
   EXPECT_LT((v_p->estimate() - true_point).norm(), 1e-2);
 }
 
+// as an algorithm of the optimizer only the active edges are used
+TEST_F(StructureOnlySolverTest3D, SolveIgnoresInactiveEdges) {
+  const g2o::Vector3 true_point(0.1, 0.2, 3.0);
+  AddPoint3DWithObservations(true_point, 0.1);
+  const auto& point = point_vertices_.front();
+  const g2o::Vector3 initial = point->estimate();
+  optimizer_->setAlgorithm(std::make_shared<g2o::StructureOnlySolver<3>>());
+
+  ASSERT_TRUE(optimizer_->initializeOptimization(0));
+  ASSERT_EQ(3, optimizer_->optimize(3));
+  const g2o::Vector3 expected = point->estimate();
+
+  auto outlier = std::make_shared<g2o::EdgeProjectXYZ2UV>();
+  outlier->setVertex(0, point);
+  outlier->setVertex(1, optimizer_->vertex(0));
+  outlier->setMeasurement(g2o::Vector2(600., 50.));
+  outlier->setInformation(Eigen::Matrix2d::Identity());
+  outlier->setParameterId(0, 0);
+  outlier->setLevel(1);
+  ASSERT_TRUE(optimizer_->addEdge(outlier));
+
+  point->setEstimate(initial);
+  ASSERT_TRUE(optimizer_->initializeOptimization(0));
+  ASSERT_EQ(3, optimizer_->optimize(3));
+  EXPECT_TRUE(point->estimate().isApprox(expected, 1e-12));
+}
+
 }  // namespace g2o

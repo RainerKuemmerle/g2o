@@ -28,15 +28,12 @@
 #ifndef G2O_STRUCTURE_ONLY_SOLVER_H
 #define G2O_STRUCTURE_ONLY_SOLVER_H
 
-#include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <iterator>
 #include <memory>
 #include <utility>
 #include <vector>
 
-#include "g2o/core/hyper_graph.h"
 #include "g2o/core/optimizable_graph.h"
 #include "g2o/core/optimization_algorithm.h"
 #include "g2o/core/robust_kernel.h"
@@ -71,12 +68,20 @@ class StructureOnlySolver : public OptimizationAlgorithm {
                                             bool online = false) override {
     (void)iteration;
     (void)online;
-    return calc(points_, 1);
+    return optimizePoints(points_, 1, 10, true);
   }
 
   OptimizationAlgorithm::SolverResult calc(
       OptimizableGraph::VertexContainer& vertices, int num_iters,
       int num_max_trials = 10) {
+    return optimizePoints(vertices, num_iters, num_max_trials, false);
+  }
+
+ private:
+  //! as calc(), optionally ignoring the edges which are not active
+  OptimizationAlgorithm::SolverResult optimizePoints(
+      OptimizableGraph::VertexContainer& vertices, int num_iters,
+      int num_max_trials, bool onlyActiveEdges) {
     JacobianWorkspace auxWorkspace;
     auxWorkspace.updateSize(2, 50);
     auxWorkspace.allocate();
@@ -92,28 +97,23 @@ class StructureOnlySolver : public OptimizationAlgorithm {
         G2O_CRITICAL("Vertex {} not found for edges lookup", v->id());
         continue;
       }
-      const auto& allEdges = v_edges.first->second;
-      assert(allEdges.size() >= 2);
-      // ignore edges missing a vertex, only copy the edges if there is one
-      const auto isIncomplete = [](const auto& e) {
-        return e->numUndefinedVertices() > 0;
-      };
-      const bool filter =
-          std::any_of(allEdges.begin(), allEdges.end(), isIncomplete);
-      std::vector<std::shared_ptr<HyperGraph::Edge>> completeEdges;
-      if (filter) {
-        std::remove_copy_if(allEdges.begin(), allEdges.end(),
-                            std::back_inserter(completeEdges), isIncomplete);
-        if (completeEdges.empty()) continue;
+      std::vector<OptimizableGraph::Edge*> track;
+      track.reserve(v_edges.first->second.size());
+      for (const auto& h_edge : v_edges.first->second) {
+        auto* e = static_cast<OptimizableGraph::Edge*>(h_edge.get());
+        if (e->numUndefinedVertices()) continue;
+        if (!onlyActiveEdges ||
+            optimizer()->findActiveEdge(e) != optimizer()->activeEdges().end())
+          track.push_back(e);
       }
-      const auto& track = filter ? completeEdges : allEdges;
+      if (track.empty()) continue;
+
       double chi2 = 0;
       // TODO(Rainer): make these parameters
       double mu = 0.01;
       double nu = 2;
 
-      for (const auto& it_t : track) {
-        auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it_t);
+      for (auto* e : track) {
         auxWorkspace.updateSize(*e);
         e->computeError();
         if (e->robustKernel()) {
@@ -140,9 +140,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
           v->clearQuadraticForm();
 
           assert(!track.empty());
-          for (const auto& it_t : track) {
-            auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it_t);
-
+          for (auto* e : track) {
             // fix all the other vertices and remember their fix value
             std::vector<bool> remember_fix_status(e->vertices().size());
             for (size_t k = 0; k < e->vertices().size(); ++k) {
@@ -189,8 +187,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
               v->push();
               v->oplus(VectorX::MapType(delta_p.data(), delta_p.size()));
               double new_chi2 = 0;
-              for (const auto& it_t : track) {
-                auto e = std::static_pointer_cast<OptimizableGraph::Edge>(it_t);
+              for (auto* e : track) {
                 e->computeError();
                 std::shared_ptr<RobustKernel> robust_kernel = e->robustKernel();
                 if (robust_kernel) {
@@ -236,6 +233,7 @@ class StructureOnlySolver : public OptimizationAlgorithm {
     return kOk;
   }
 
+ public:
   bool init(bool) override {
     // collect the vertices
     points_.clear();

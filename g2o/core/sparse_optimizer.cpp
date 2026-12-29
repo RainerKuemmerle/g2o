@@ -442,6 +442,7 @@ void SparseOptimizer::computeInitialGuess(
         for (const auto& h_edge : v_edges_it.first->second) {
           auto vedge = std::static_pointer_cast<OptimizableGraph::Edge>(h_edge);
           if (vedge->vertices().size() == 1 &&
+              findActiveEdge(vedge.get()) != activeEdges_.end() &&
               vedge->initialEstimatePossible(emptySet, v.get()) > 0.) {
             vedge->initialEstimate(emptySet, v.get());
             fixedVertices.insert(v);
