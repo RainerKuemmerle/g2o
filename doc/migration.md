@@ -309,6 +309,13 @@ The IDs of vertices and parameters are 64 bit integers, `g2o::HyperGraph::IdType
 
 ## Active edges and marginalization
 
+Edges whose vertices are all fixed are not part of the optimization, no matter which variant of `initializeOptimization()` is used:
+
+- `activeChi2()`, `activeRobustChi2()` and the chi2 of the verbose output do not include their constant error. This may affect termination criteria using a relative gain.
+- Fixed vertices which only have such edges are not part of `activeVertices()`.
+- `initializeOptimization()` returns `false` if no edge is left, e.g., if all vertices are fixed.
+- `computeActiveErrors()` does not compute their error. `initializeOptimization(level)` and `initializeOptimization(EdgeSet&)` compute it once, so `chi2()` of the graph still includes it. Call `computeError()` of these edges after changing a fixed vertex or if you use `initializeOptimization(VertexSet&)` or `updateInitialization()`.
+
 The Schur complement solves for each marginalized vertex on its own. Hence, at most one vertex of an edge may be marginalized unless the others are fixed. Such edges are typically `EdgePointXY`, `EdgePointXYZ`, `EdgeLine2DPointXY`, `EdgeSE2LotsOfXY` or `EdgeSE3LotsOfXYZ`. `optimize()` fails for them now. Call `setMarginalized(false)` for the vertices concerned or use a solver without marginalization.
 
 ## Traversing the graph

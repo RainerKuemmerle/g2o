@@ -70,7 +70,9 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
    * Initializes the structures for optimizing a portion of the graph specified
    * by a subset of edges. Before calling it be sure to invoke marginalized()
    * and fixed() to the vertices you want to include in the schur complement or
-   * to set as fixed during the optimization.
+   * to set as fixed during the optimization. Edges whose vertices are all fixed
+   * are not active, i.e., they are not part of activeChi2(). This holds for all
+   * variants of initializeOptimization().
    * @param eset: the subgraph to be optimized.
    * @returns false if somethings goes wrong
    */
