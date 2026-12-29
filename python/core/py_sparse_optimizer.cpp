@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <sstream>
+#include <string>
 #include <utility>
 
 #include "g2o/core/estimate_propagator.h"
@@ -81,10 +82,11 @@ void declareSparseOptimizer(py::module_& m) {
       // The gauge should be fixed() and then the optimization can work (if no
       // additional dof are in the system. The default implementation returns a
       // node with maximum dimension.
-      .def("find_gauge", &CLS::findGauge)        // virtual, ->
-                                                 // OptimizableGraph::Vertex*
-      .def("gauge_freedom", &CLS::gaugeFreedom)  // -> bool
-      .def("active_chi2", &CLS::activeChi2)      // -> double
+      .def("find_gauge", &CLS::findGauge,
+           py::sig("def find_gauge(self) -> "
+                   "g2opy.OptimizableGraph.OptimizableGraph_Vertex | None"))
+      .def("gauge_freedom", &CLS::gaugeFreedom)           // -> bool
+      .def("active_chi2", &CLS::activeChi2)               // -> double
       .def("active_robust_chi2", &CLS::activeRobustChi2)  // -> double
       .def("num_connected_components", &CLS::numConnectedComponents,
            "level"_a = 0)
@@ -126,14 +128,34 @@ void declareSparseOptimizer(py::module_& m) {
       .def("active_edges", &CLS::activeEdges)  // -> const EdgeContainer&
       .def("remove_vertex", &CLS::removeVertex, "v"_a)  // virtual, -> bool
 
-      .def("find_active_vertex", &CLS::findActiveVertex,
-           "v"_a)  // -> VertexContainer::const_iterator, const
-      .def("find_active_edge", &CLS::findActiveEdge,
-           "e"_a)  // -> EdgeContainer::const_iterator, const
-
-      .def("algorithm", &CLS::algorithm)  // -> const
-                                          // OptimizationAlgorithm&, const
-      .def("solver", &CLS::solver)        // -> OptimizationAlgorithm*
+      .def(
+          "find_active_vertex",
+          [](const CLS& optimizer, const OptimizableGraph::Vertex* v)
+              -> std::shared_ptr<OptimizableGraph::Vertex> {
+            const auto it = optimizer.findActiveVertex(v);
+            if (it == optimizer.activeVertices().end()) return nullptr;
+            return *it;
+          },
+          "v"_a,
+          py::sig("def find_active_vertex(self, v: "
+                  "g2opy.OptimizableGraph.OptimizableGraph_Vertex) "
+                  "-> g2opy.OptimizableGraph.OptimizableGraph_Vertex | None"))
+      .def(
+          "find_active_edge",
+          [](const CLS& optimizer, const OptimizableGraph::Edge* e)
+              -> std::shared_ptr<OptimizableGraph::Edge> {
+            const auto it = optimizer.findActiveEdge(e);
+            if (it == optimizer.activeEdges().end()) return nullptr;
+            return *it;
+          },
+          "e"_a,
+          py::sig("def find_active_edge(self, e: "
+                  "g2opy.OptimizableGraph.OptimizableGraph_Edge) "
+                  "-> g2opy.OptimizableGraph.OptimizableGraph_Edge | None"))
+      .def("algorithm", &CLS::algorithm,
+           py::sig("def algorithm(self) -> OptimizationAlgorithm | None"))
+      .def("solver", &CLS::solver,
+           py::sig("def solver(self) -> OptimizationAlgorithm | None"))
       //.def("set_algorithm", &CLS::setAlgorithm,
       //        "algorithm"_a, py::keep_alive<1, 2>()) // -> void
 
@@ -196,7 +218,22 @@ void declareSparseOptimizer(py::module_& m) {
       .def("clear", &CLS::clear)  // virtual, -> void
       .def("compute_active_errors", &CLS::computeActiveErrors,
            py::call_guard<py::gil_scoped_release>())  // virtual, -> void
-      .def("update", &CLS::update, "update"_a)        // -> void
+      .def(
+          "update",
+          [](CLS& optimizer, const VectorX& update) {
+            Eigen::Index size = 0;
+            for (const auto* v : optimizer.indexMapping())
+              size += v->dimension();
+            if (update.size() != size) {
+              const std::string msg = "update has size " +
+                                      std::to_string(update.size()) +
+                                      ", expected " + std::to_string(size);
+              throw py::value_error(msg.c_str());
+            }
+            VectorX buffer = update;  // CLS::update takes a non-const pointer
+            optimizer.update(buffer.data());
+          },
+          "update"_a)
 
       .def("batch_statistics",
            static_cast<const BatchStatisticsContainer& (CLS::*)() const>(
