@@ -191,6 +191,10 @@ class BlockSolver : public BlockSolverBase {
 
   void deallocate();
 
+  //! false if an active edge connects marginalized vertices, which the Schur
+  //! complement does not support
+  [[nodiscard]] bool marginalizationSupported() const;
+
   //! remember the memory the vertex has been mapped to
   void trackMappedVertex(const std::shared_ptr<OptimizableGraph::Vertex>& v);
   //! detach the vertices from our memory before it is released
@@ -314,6 +318,28 @@ BlockSolver<Traits>::~BlockSolver() {
 }
 
 template <typename Traits>
+bool BlockSolver<Traits>::marginalizationSupported() const {
+  for (const auto& e : optimizer_->activeEdges()) {
+    const OptimizableGraph::Vertex* marginalized = nullptr;
+    for (const auto& vertex : e->vertices()) {
+      const auto* v =
+          static_cast<const OptimizableGraph::Vertex*>(vertex.get());
+      if (!v->marginalized() || v->hessianIndex() < 0) continue;
+      if (marginalized && marginalized != v) {
+        G2O_ERROR(
+            "An edge connects the marginalized vertices {} and {}, which the "
+            "Schur complement cannot solve. Call setMarginalized(false) for "
+            "one of them.",
+            marginalized->id(), v->id());
+        return false;
+      }
+      marginalized = v;
+    }
+  }
+  return true;
+}
+
+template <typename Traits>
 bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
   assert(optimizer_);
 
@@ -322,6 +348,11 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
   numLandmarks_ = 0;
   sizePoses_ = 0;
   sizeLandmarks_ = 0;
+
+  if (doSchur_ && !marginalizationSupported()) {
+    deallocate();  // do not keep the structure of a former graph
+    return false;
+  }
 
   {
     std::vector<int> blockPoseIndices(optimizer_->indexMapping().size());
@@ -406,7 +437,8 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
             schurMatrixLookup->addBlock(ind1, ind2);
           }
         } else if (v1->marginalized() && v2->marginalized()) {
-          // RAINER hmm.... should we ever reach this here????
+          // only for an edge having the same vertex twice, see
+          // marginalizationSupported()
           LandmarkMatrixType* m =
               Hll_->block(ind1 - numPoses_, ind2 - numPoses_, true);
           if (zeroBlocks) m->setZero();
@@ -458,6 +490,7 @@ bool BlockSolver<Traits>::buildStructure(bool zeroBlocks) {
 template <typename Traits>
 bool BlockSolver<Traits>::updateStructure(
     const HyperGraph::VertexContainer& vset, const HyperGraph::EdgeSet& edges) {
+  if (!Hpp_) return false;  // buildStructure() failed
   for (const auto& vit : vset) {
     auto* v = static_cast<OptimizableGraph::Vertex*>(vit.get());
     int dim = v->dimension();
@@ -839,6 +872,8 @@ void BlockSolver<Traits>::restoreDiagonal() {
 template <typename Traits>
 bool BlockSolver<Traits>::init(SparseOptimizer* optimizer, bool online) {
   optimizer_ = optimizer;
+  // online processing extends the structure, buildStructure() may have failed
+  if (online && !Hpp_) return false;
   if (!online) {
     if (Hpp_) Hpp_->clear();
     if (Hpl_) Hpl_->clear();

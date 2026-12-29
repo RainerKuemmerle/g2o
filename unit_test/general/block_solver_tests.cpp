@@ -36,12 +36,14 @@
 #include "g2o/core/batch_stats.h"
 #include "g2o/core/block_solver.h"
 #include "g2o/core/eigen_types.h"
+#include "g2o/core/hyper_graph.h"
 #include "g2o/core/optimization_algorithm_dogleg.h"
 #include "g2o/core/optimization_algorithm_gauss_newton.h"
 #include "g2o/core/optimization_algorithm_levenberg.h"
 #include "g2o/core/sparse_block_matrix.h"
 #include "g2o/core/sparse_optimizer.h"
 #include "g2o/solvers/eigen/linear_solver_eigen.h"
+#include "g2o/types/slam2d/edge_pointxy.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/edge_se2_pointxy.h"
 #include "g2o/types/slam2d/vertex_point_xy.h"
@@ -223,7 +225,105 @@ struct ChainWithOutliers {
   std::vector<std::shared_ptr<g2o::VertexPointXY>> points;
 };
 
+//! connect the landmarks of the graph with each other
+void connectLandmarks(PosesAndLandmarks& data) {
+  for (int j = 1; j < kNumLandmarks; ++j) {
+    auto e = std::make_shared<g2o::EdgePointXY>();
+    e->setVertex(0, data.landmarks[j - 1]);
+    e->setVertex(1, data.landmarks[j]);
+    e->setMeasurement(g2o::Vector2(1., 0.));
+    data.optimizer.addEdge(e);
+  }
+}
+
+std::vector<g2o::Vector2> estimates(const PosesAndLandmarks& data) {
+  std::vector<g2o::Vector2> result;
+  result.reserve(data.poses.size() + data.landmarks.size());
+  for (const auto& v : data.poses)
+    result.emplace_back(v->estimate().translation());
+  for (const auto& v : data.landmarks) result.emplace_back(v->estimate());
+  return result;
+}
+
+template <typename Algorithm>
+class BlockSolverMarginalization : public ::testing::Test {};
+
+using Algorithms = ::testing::Types<g2o::OptimizationAlgorithmGaussNewton,
+                                    g2o::OptimizationAlgorithmLevenberg,
+                                    g2o::OptimizationAlgorithmDogleg>;
 }  // namespace
+
+TYPED_TEST_SUITE(BlockSolverMarginalization, Algorithms, );
+
+// the Schur complement cannot solve for connected marginalized vertices
+TYPED_TEST(BlockSolverMarginalization, ConnectedVerticesAreRejected) {
+  PosesAndLandmarks data(true);
+  data.template initialize<TypeParam>();
+  ASSERT_EQ(1, data.optimizer.optimize(1));
+
+  // a former structure must not be used anymore
+  connectLandmarks(data);
+  ASSERT_TRUE(data.optimizer.initializeOptimization());
+  const std::vector<g2o::Vector2> before = estimates(data);
+  EXPECT_EQ(0, data.optimizer.optimize(2));
+  EXPECT_EQ(0, data.optimizer.optimize(2));
+  EXPECT_EQ(before, estimates(data));
+  g2o::SparseBlockMatrixX covariance;
+  EXPECT_FALSE(
+      data.optimizer.computeMarginals(covariance, data.poses.back().get()));
+  EXPECT_EQ(nullptr, data.landmarks[0]->hessianData());
+
+  // online processing requires the structure
+  g2o::HyperGraph::VertexSet vset;
+  g2o::HyperGraph::EdgeSet eset;
+  EXPECT_FALSE(data.optimizer.updateInitialization(vset, eset));
+  EXPECT_EQ(-1, data.optimizer.optimize(1, true));
+  EXPECT_EQ(before, estimates(data));
+
+  // the landmarks 0 and 2 are not connected with each other
+  data.landmarks[1]->setMarginalized(false);
+  ASSERT_TRUE(data.optimizer.initializeOptimization());
+  ASSERT_EQ(1, data.optimizer.optimize(1));
+
+  // same optimum as without marginalization
+  PosesAndLandmarks reference(false);
+  connectLandmarks(reference);
+  reference.template initialize<TypeParam>();
+  reference.optimizer.optimize(10);
+  data.optimizer.optimize(10);
+  reference.optimizer.computeActiveErrors();
+  data.optimizer.computeActiveErrors();
+  EXPECT_NEAR(reference.optimizer.activeChi2(), data.optimizer.activeChi2(),
+              1e-6);
+}
+
+// a single Gauss-Newton step is the same with and without the Schur complement
+TEST(BlockSolver, ConnectedMarginalizedVerticesAreNotSolvedWrongly) {
+  PosesAndLandmarks reference(false);
+  connectLandmarks(reference);
+  reference.initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  ASSERT_EQ(1, reference.optimizer.optimize(1));
+
+  PosesAndLandmarks data(true);
+  connectLandmarks(data);
+  data.initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  const std::vector<g2o::Vector2> before = estimates(data);
+  const int iterations = data.optimizer.optimize(1);
+  const std::vector<g2o::Vector2> after = estimates(data);
+  const std::vector<g2o::Vector2> expected =
+      iterations == 0 ? before : estimates(reference);
+  for (std::size_t i = 0; i < expected.size(); ++i)
+    EXPECT_TRUE(after[i].isApprox(expected[i], 1e-9)) << i;
+}
+
+// a fixed vertex is not solved for, hence it can be marginalized
+TEST(BlockSolver, MarginalizedVertexConnectedToFixedOne) {
+  PosesAndLandmarks data(true);
+  connectLandmarks(data);
+  data.landmarks[1]->setFixed(true);
+  data.initialize<g2o::OptimizationAlgorithmGaussNewton>();
+  EXPECT_EQ(1, data.optimizer.optimize(1));
+}
 
 // The system does not depend on the damping nor on using the Schur complement
 TEST(BlockSolver, MarginalsWithSchurComplementAreNotDamped) {

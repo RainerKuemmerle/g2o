@@ -307,6 +307,10 @@ The same applies to `HyperGraphElementAction`. The actions for writing Gnuplot f
 
 The IDs of vertices and parameters are 64 bit integers, `g2o::HyperGraph::IdType`. Replace `int` by this type or `auto` to avoid truncating an ID. The index of a vertex in the Hessian is still an `int`.
 
+## Active edges and marginalization
+
+The Schur complement solves for each marginalized vertex on its own. Hence, at most one vertex of an edge may be marginalized unless the others are fixed. Such edges are typically `EdgePointXY`, `EdgePointXYZ`, `EdgeLine2DPointXY`, `EdgeSE2LotsOfXY` or `EdgeSE3LotsOfXYZ`. `optimize()` fails for them now. Call `setMarginalized(false)` for the vertices concerned or use a solver without marginalization.
+
 ## Traversing the graph
 
 `HyperDijkstra`, `EstimatePropagator` and the cost functions `EstimatePropagatorCost` and `EstimatePropagatorCostOdometry` take a reference to the graph:
