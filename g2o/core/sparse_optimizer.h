@@ -133,7 +133,8 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
    * the pattern is given via pairs <row, col> of the blocks in the hessian
    * @param blockIndices: the pattern
    * @param spinv: the sparse block matrix with the result
-   * @returns false if the operation is not supported by the solver
+   * @returns false if the operation is not supported by the solver, fails, or
+   * a covariance is not finite. The content of spinv is unspecified then.
    */
   bool computeMarginals(SparseBlockMatrix<MatrixX>& spinv,
                         const std::vector<std::pair<int, int> >& blockIndices);
@@ -142,7 +143,8 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
    * computes the inverse of the specified vertex.
    * @param vertex: the vertex whose state is to be marginalised
    * @param spinv: the sparse block matrix with the result
-   * @returns false if the operation is not supported by the solver
+   * @returns false if the operation is not supported by the solver, fails, or
+   * a covariance is not finite. The content of spinv is unspecified then.
    */
   bool computeMarginals(SparseBlockMatrix<MatrixX>& spinv,
                         const Vertex* vertex);
@@ -152,7 +154,8 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
    * covariance matrix.
    * @param vertex: the pattern
    * @param spinv: the sparse block matrix with the result
-   * @returns false if the operation is not supported by the solver
+   * @returns false if the operation is not supported by the solver, fails, or
+   * a covariance is not finite. The content of spinv is unspecified then.
    */
   bool computeMarginals(SparseBlockMatrix<MatrixX>& spinv,
                         const VertexContainer& vertices);

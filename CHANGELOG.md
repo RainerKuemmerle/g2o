@@ -89,6 +89,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - g2opy: The graph and the world of a simulator were not kept alive.
 - The optimization crashed if all poses were fixed and only marginalized vertices were left.
 - Dogleg used all its trials and shrunk the trust region to almost zero if started at the optimum. It crashed or computed NaN for some indefinite systems.
+- `computeMarginals()` returned `true` for covariances containing NaN or Inf.
 - `addGraph()` duplicated the internal IDs of the edges and silently dropped elements with a clashing ID. It returns `false` and leaves both graphs unchanged now.
 - The Hessian of a vertex referred to freed memory after the solver was destroyed or the structure was rebuilt. `hessianMap()` is empty and `solveDirect()` returns `false` if the Hessian is not mapped, g2opy: `hessian()` of such a vertex crashed.
 - Levenberg-Marquardt and Dogleg did not shorten a step which led to an error of NaN.

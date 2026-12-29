@@ -27,6 +27,7 @@
 #ifndef G2O_BLOCK_SOLVER_H
 #define G2O_BLOCK_SOLVER_H
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdlib>
@@ -699,6 +700,13 @@ bool BlockSolver<Traits>::computeMarginals(
   if (doSchur_) computeSchurComplement();
   bool ok = linearSolver_->solvePattern(spinv, blockIndices,
                                         doSchur_ ? *Hschur_ : *Hpp_);
+  // NaN, Inf, and an overflow pass the decomposition of most solvers
+  ok = ok && std::all_of(blockIndices.begin(), blockIndices.end(),
+                         [&spinv](const std::pair<int, int>& index) {
+                           const MatrixX* block =
+                               spinv.block(index.first, index.second);
+                           return !block || block->allFinite();
+                         });
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
   if (globalStats) {
     globalStats->timeMarginals = get_monotonic_time() - t;

@@ -73,6 +73,28 @@ class TestUpdate:
             optimizer.update(1.0)
 
 
+class TestNotFiniteMarginals:
+    @pytest.mark.parametrize("linear_solver", ["EigenSE2", "BlockCholeskySE2"])
+    def test_failure(self, linear_solver):
+        optimizer = make_optimizer(linear_solver)
+        for i in range(2):
+            v = g2o.VertexSE2()
+            v.set_id(i)
+            v.set_fixed(i == 0)
+            optimizer.add_vertex(v)
+        e = g2o.EdgeSE2()
+        e.set_vertex(0, optimizer.vertex(0))
+        e.set_vertex(1, optimizer.vertex(1))
+        e.set_measurement(g2o.SE2(1, 0, 0))
+        e.set_information(np.full((3, 3), np.nan))
+        optimizer.add_edge(e)
+        optimizer.initialize_optimization()
+        optimizer.optimize(1)
+
+        _, ok = optimizer.compute_marginals([(0, 0)])
+        assert not ok
+
+
 class TestSolverOwnership:
     @pytest.mark.parametrize(
         "kind", ["Eigen", "Dense", "PCG", "CSparse", "Cholmod", "BlockCholesky"]

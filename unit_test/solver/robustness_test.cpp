@@ -300,6 +300,44 @@ TYPED_TEST(Robustness, DoglegIndefiniteHessian) {
   }
 }
 
+// Dense and PCG do not support marginals at all
+TYPED_TEST(Robustness, NotFiniteMarginalsAreAFailure) {
+  // with and without the Schur complement
+  for (const bool schur : {false, true}) {
+    // 1e-320 passes the decomposition, but its inverse overflows
+    for (const double information :
+         {std::nan(""), std::numeric_limits<double>::infinity(), 1e-320}) {
+      g2o::SparseOptimizer optimizer;
+      optimizer.setAlgorithm(TestFixture::template algorithm<
+                             g2o::OptimizationAlgorithmGaussNewton>());
+      addPose(optimizer, 0, g2o::SE2(), true);
+      auto v = addPose(optimizer, 1, g2o::SE2(1.1, .1, .1), false);
+      auto odometry = addOdometry(optimizer, 0, 1);
+      if (schur) {
+        auto p = std::make_shared<g2o::VertexPointXY>();
+        p->setId(2);
+        p->setMarginalized(true);
+        optimizer.addVertex(p);
+        auto observation = std::make_shared<g2o::EdgeSE2PointXY>();
+        observation->setVertex(0, v);
+        observation->setVertex(1, p);
+        observation->setMeasurement(g2o::Vector2(1, 1));
+        observation->setInformation(g2o::Vector2(1, information).asDiagonal());
+        optimizer.addEdge(observation);
+      } else {
+        odometry->setInformation(g2o::Vector3(1, information, 1).asDiagonal());
+      }
+      ASSERT_TRUE(optimizer.initializeOptimization());
+      optimizer.optimize(1);
+      // a tiny information of the landmark does not affect the pose
+      if (schur && information == 1e-320) continue;
+      g2o::SparseBlockMatrixX covariance;
+      EXPECT_FALSE(optimizer.computeMarginals(covariance, v.get()))
+          << "schur " << schur << " information " << information;
+    }
+  }
+}
+
 TEST(LinearSolverPCG, IterationLimitIsNoFailure) {
   const int blockIndices[] = {3, 6};
   g2o::SparseBlockMatrix<PoseMatrix> A(blockIndices, blockIndices, 2, 2);
