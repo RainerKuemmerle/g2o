@@ -34,6 +34,7 @@
 #include "g2o/core/hyper_graph.h"
 #include "g2o/core/hyper_graph_action.h"
 #include "g2o/core/optimizable_graph.h"
+#include "g2o/stuff/misc.h"
 #include "g2o/stuff/property.h"
 #include "g2o/types/slam2d/g2o_types_slam2d_api.h"
 #include "g2o/types/slam2d/se2.h"
@@ -52,9 +53,15 @@ class G2O_TYPES_SLAM2D_API EdgeSE2
   void computeError() override {
     const VertexSE2* v1 = vertexXnRaw<0>();
     const VertexSE2* v2 = vertexXnRaw<1>();
-    SE2 delta =
-        inverseMeasurement_ * (v1->estimate().inverse() * v2->estimate());
-    error_ = delta.toVector();
+    // inverseMeasurement_ * v1^-1 * v2 evaluated with a single sin/cos pair
+    const SE2& x1 = v1->estimate();
+    const SE2& x2 = v2->estimate();
+    const double thetaM = inverseMeasurement_.rotation().angle();
+    const Rotation2D rotation(thetaM - x1.rotation().angle());
+    error_.head<2>() = inverseMeasurement_.translation() +
+                       rotation * (x2.translation() - x1.translation());
+    error_(2) =
+        normalize_theta(thetaM + x2.rotation().angle() - x1.rotation().angle());
   }
 
   void setMeasurement(const SE2& m) override {
