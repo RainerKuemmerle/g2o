@@ -24,6 +24,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <sstream>
@@ -224,6 +225,70 @@ TEST(SBA, EdgeSE3ExpmapJacobianNearPi) {
   if (angle > 1e-12) {
     EXPECT_NEAR(std::abs(omega.normalized().dot(axis)), 1.0, 1e-6);
   }
+}
+
+TEST(SBA, EdgeSE3ExpmapJacobianOfErrorAngle) {
+  auto v1 = std::make_shared<g2o::VertexSE3Expmap>();
+  v1->setId(0);
+  auto v2 = std::make_shared<g2o::VertexSE3Expmap>();
+  v2->setId(1);
+
+  g2o::EdgeSE3Expmap e;
+  e.setVertex(0, v1);
+  e.setVertex(1, v2);
+  e.setInformation(g2o::EdgeSE3Expmap::InformationType::Identity());
+
+  g2o::JacobianWorkspace jacobianWorkspace;
+  g2o::JacobianWorkspace numericJacobianWorkspace;
+  numericJacobianWorkspace.updateSize(e);
+  numericJacobianWorkspace.allocate();
+
+  const double pi = std::acos(-1.);
+  const g2o::Vector3 axis = g2o::Vector3(1., -2., 3.).normalized();
+  v1->setEstimate(
+      g2o::SE3Quat(g2o::Quaternion::Identity(), g2o::Vector3(0.3, -0.2, 0.5)));
+  v2->setEstimate(
+      g2o::SE3Quat(g2o::Quaternion::Identity(), g2o::Vector3(0.7, -0.1, 0.4)));
+  // The rotation of the error is the one of the measurement. The numeric
+  // Jacobian is not defined at pi, since the sign of the logarithm changes.
+  for (const double angle :
+       {0., 1e-6, 1e-4, 1e-3, 4e-3, 5e-3, 0.1, pi - 1e-2, pi - 1e-4}) {
+    SCOPED_TRACE(angle);
+    e.setMeasurement(
+        g2o::SE3Quat(g2o::Quaternion(Eigen::AngleAxisd(angle, axis)),
+                     g2o::Vector3(-0.4, 0.6, 0.2)));
+    e.computeError();
+    EXPECT_NEAR(e.error().head<3>().norm(), angle, 1e-9);
+
+    evaluateJacobianWithStep(e, jacobianWorkspace, numericJacobianWorkspace,
+                             1e-6,
+                             [](const double, const double) { return 1e-5; });
+  }
+}
+
+TEST(SBA, EdgeSE3ExpmapHalfTurn) {
+  auto v1 = std::make_shared<g2o::VertexSE3Expmap>();
+  v1->setId(0);
+  auto v2 = std::make_shared<g2o::VertexSE3Expmap>();
+  v2->setId(1);
+
+  g2o::EdgeSE3Expmap e;
+  e.setVertex(0, v1);
+  e.setVertex(1, v2);
+  e.setInformation(g2o::EdgeSE3Expmap::InformationType::Identity());
+  e.setMeasurement(g2o::SE3Quat(g2o::Quaternion(0., 0., 0., 1.),
+                                g2o::Vector3(-0.4, 0.6, 0.2)));
+
+  e.computeError();
+  ASSERT_TRUE(e.error().allFinite());
+  EXPECT_NEAR(e.error().head<3>().norm(), std::acos(-1.), 1e-12);
+
+  g2o::JacobianWorkspace workspace;
+  workspace.updateSize(e);
+  workspace.allocate();
+  e.BaseBinaryEdge::linearizeOplus(workspace);
+  EXPECT_TRUE(e.jacobian(0).allFinite());
+  EXPECT_TRUE(e.jacobian(1).allFinite());
 }
 
 namespace {
