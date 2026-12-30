@@ -58,6 +58,21 @@ auto depth_epsilon = [](const double x, const double y) {
 auto conservative_depth_epsilon = [](const double x, const double y) {
   return std::max(0.01, depth_epsilon(x, y));
 };
+
+/**
+ * Sample a point which is not close to the plane through the center of the
+ * camera. The projection divides by the depth, the numeric Jacobian is
+ * dominated by noise there.
+ */
+g2o::Vector3 randomPointWithDepth(const g2o::Isometry3& camera) {
+  constexpr double kMinDepth = 0.01;
+  const g2o::Isometry3 worldToCamera = camera.inverse();
+  g2o::Vector3 point;
+  do {
+    point = g2o::Vector3::Random();
+  } while (std::abs((worldToCamera * point).z()) < kMinDepth);
+  return point;
+}
 }  // namespace
 
 using namespace g2o;            // NOLINT
@@ -437,7 +452,7 @@ TEST(Slam3D, EdgeSE3PointXYZDepthJacobian) {
                                     0.5);
     paramOffset->setParam(cam_param);
     v1->setEstimate(internal::randomIsometry3());
-    v2->setEstimate(Eigen::Vector3d::Random());
+    v2->setEstimate(randomPointWithDepth(v1->estimate() * cam_param.offset()));
     e->setMeasurement(Eigen::Vector3d::Random());
 
     evaluateJacobian(*e, jacobianWorkspace, numericJacobianWorkspace,
@@ -477,7 +492,7 @@ TEST(Slam3D, EdgeSE3PointXYZDisparityJacobian) {
                                     0.5);
     paramOffset->setParam(cam_param);
     v1->setEstimate(internal::randomIsometry3());
-    v2->setEstimate(Eigen::Vector3d::Random());
+    v2->setEstimate(randomPointWithDepth(v1->estimate() * cam_param.offset()));
     e->setMeasurement(Eigen::Vector3d::Random());
 
     evaluateJacobian(*e, jacobianWorkspace, numericJacobianWorkspace,
