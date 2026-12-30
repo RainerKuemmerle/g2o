@@ -50,7 +50,10 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXY
   void computeError() override {
     const VertexSE2* v1 = vertexXnRaw<0>();
     const VertexPointXY* l2 = vertexXnRaw<1>();
-    error_ = (v1->estimate().inverse() * l2->estimate()) - measurement_;
+    // v1^-1 * l2 - measurement_ evaluated with a single sin/cos pair
+    const SE2& x1 = v1->estimate();
+    const Rotation2D rotation(-x1.rotation().angle());
+    error_ = rotation * (l2->estimate() - x1.translation()) - measurement_;
   }
 
   bool setMeasurementFromState() override {
