@@ -103,7 +103,9 @@ TEST(Slam2D, EdgeSE2Jacobian) {
     v2->setEstimate(randomSE2());
     e.setMeasurement(randomSE2());
 
-    evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace);
+    // the noise of the numeric Jacobian may slightly exceed the default of 1e-6
+    evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace,
+                     [](const double, const double) { return 1e-5; });
   }
 }
 
