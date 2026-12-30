@@ -35,6 +35,7 @@
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/jacobian_workspace.h"
 #include "g2o/core/optimizable_graph.h"
+#include "g2o/stuff/misc.h"
 #include "g2o/types/slam3d/dquat2mat.h"
 #include "g2o/types/slam3d/edge_pointxyz.h"
 #include "g2o/types/slam3d/edge_se3.h"
@@ -164,6 +165,75 @@ TEST(Slam3D, EdgeSE3OffsetJacobian) {
     e->setMeasurement(internal::randomIsometry3());
 
     evaluateJacobian(*e, jacobianWorkspace, numericJacobianWorkspace);
+  }
+}
+
+// Error rotations in all branches of the quaternion extraction from a rotation
+// matrix, i.e., around the identity and close to a half turn
+TEST(Slam3D, EdgeSE3JacobianErrorRotations) {
+  OptimizableGraph graph;
+
+  auto v1 = std::make_shared<VertexSE3>();
+  v1->setId(0);
+  graph.addVertex(v1);
+  auto v2 = std::make_shared<VertexSE3>();
+  v2->setId(1);
+  graph.addVertex(v2);
+
+  auto paramOffset1 = std::make_shared<ParameterSE3Offset>();
+  paramOffset1->setId(0);
+  paramOffset1->setParam(internal::randomIsometry3());
+  graph.addParameter(paramOffset1);
+  auto paramOffset2 = std::make_shared<ParameterSE3Offset>();
+  paramOffset2->setId(1);
+  paramOffset2->setParam(internal::randomIsometry3());
+  graph.addParameter(paramOffset2);
+
+  auto e = std::make_shared<EdgeSE3>();
+  e->setVertex(0, v1);
+  e->setVertex(1, v2);
+  graph.addEdge(e);
+  auto eOffset = std::make_shared<EdgeSE3Offset>();
+  eOffset->setVertex(0, v1);
+  eOffset->setVertex(1, v2);
+  eOffset->setParameterId(0, paramOffset1->id());
+  eOffset->setParameterId(1, paramOffset2->id());
+  graph.addEdge(eOffset);
+  auto ePrior = std::make_shared<EdgeSE3Prior>();
+  ePrior->setVertex(0, v1);
+  ePrior->setParameterId(0, paramOffset1->id());
+  graph.addEdge(ePrior);
+
+  JacobianWorkspace jacobianWorkspace;
+  JacobianWorkspace numericJacobianWorkspace;
+
+  const std::vector<Vector3> axes = {
+      {1., 0., 0.},  {0., 1., 0.},  {0., 0., 1.}, {-1., .1, .2},
+      {.1, -1., .2}, {.1, .2, -1.}, {1., 1., 1.}, {-1., -1., -1.}};
+  const std::vector<double> angles = {
+      0., 1e-3, 2., 2.2, const_pi() - 1e-3, -2.2, -const_pi() + 1e-3};
+
+  for (const Vector3& axis : axes) {
+    for (const double angle : angles) {
+      const Isometry3 error =
+          Translation3(Vector3::Random()) * AngleAxis(angle, axis.normalized());
+      v1->setEstimate(internal::randomIsometry3());
+      v2->setEstimate(internal::randomIsometry3());
+
+      e->setMeasurement(v1->estimate().inverse() * v2->estimate() *
+                        error.inverse());
+      evaluateJacobian(*e, jacobianWorkspace, numericJacobianWorkspace);
+
+      eOffset->setMeasurement(
+          (v1->estimate() * paramOffset1->param()).inverse() * v2->estimate() *
+          paramOffset2->param() * error.inverse());
+      evaluateJacobian(*eOffset, jacobianWorkspace, numericJacobianWorkspace);
+
+      ePrior->setMeasurement(v1->estimate() * paramOffset1->param() *
+                             error.inverse());
+      evaluateJacobianUnary(*ePrior, jacobianWorkspace,
+                            numericJacobianWorkspace);
+    }
   }
 }
 
