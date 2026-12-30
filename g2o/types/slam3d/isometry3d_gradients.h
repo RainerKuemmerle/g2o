@@ -34,10 +34,6 @@
 
 namespace g2o::internal {
 
-namespace {
-using ColMajor33 = Eigen::Matrix<double, 3, 3, Eigen::ColMajor>;
-}
-
 // forward declaration
 /* void G2O_TYPES_SLAM3D_API compute_dq_dR (Eigen::Matrix<double, 3 , 9,
  * Eigen::ColMajor>&  dq_dR , const double&  r11 , const double&  r21 ,
@@ -95,6 +91,30 @@ inline void skewT(Eigen::MatrixBase<Derived>& Sx,
   skew<Derived, DerivedOther, true>(Sx, Sy, Sz, R);
 }
 
+/**
+ * Derivative of the vector part of the quaternion of Re * dR with respect to
+ * the vector part of the quaternion dq of dR: w I + [v]_x, with (w, v) being
+ * the quaternion of Re as used by the error function, i.e., w >= 0.
+ */
+inline Matrix3 quaternionVectorJacobian(const Matrix3& Re) {
+  Quaternion q(Re);
+  normalize(q);
+  Matrix3 J;
+  J << q.w(), -q.z(), q.y(), q.z(), q.w(), -q.x(), -q.y(), q.x(), q.w();
+  return J;
+}
+
+//! R * [a]_x without evaluating the zeros of [a]_x
+template <typename Derived>
+inline Matrix3 timesSkew(const Eigen::MatrixBase<Derived>& R,
+                         const Vector3& a) {
+  Matrix3 result;
+  result.col(0) = R.col(1) * a.z() - R.col(2) * a.y();
+  result.col(1) = R.col(2) * a.x() - R.col(0) * a.z();
+  result.col(2) = R.col(0) * a.y() - R.col(1) * a.x();
+  return result;
+}
+
 template <typename Derived>
 void computeEdgeSE3Gradient(Isometry3& E,
                             Eigen::MatrixBase<Derived> const& JiConstRef,
@@ -116,19 +136,10 @@ void computeEdgeSE3Gradient(Isometry3& E,
   const Isometry3 BC = B * C;
   E = AB * C;
 
-  Isometry3::ConstLinearPart Re = extractRotation(E);
   Isometry3::ConstLinearPart Ra = extractRotation(A);
-  // const Matrix3 Rb = extractRotation(B);
   Isometry3::ConstLinearPart Rc = extractRotation(C);
-  Isometry3::ConstTranslationPart tc = C.translation();
-  // Isometry3::ConstTranslationParttab=AB.translation();
   Isometry3::ConstLinearPart Rab = extractRotation(AB);
-  Isometry3::ConstTranslationPart tbc = BC.translation();
-  Isometry3::ConstLinearPart Rbc = extractRotation(BC);
-
-  Eigen::Matrix<double, 3, 9, Eigen::ColMajor> dq_dR;
-  compute_dq_dR(dq_dR, Re(0, 0), Re(1, 0), Re(2, 0), Re(0, 1), Re(1, 1),
-                Re(2, 1), Re(0, 2), Re(1, 2), Re(2, 2));
+  const Matrix3 G = quaternionVectorJacobian(extractRotation(E));
 
   Ji.setZero();
   Jj.setZero();
@@ -139,51 +150,17 @@ void computeEdgeSE3Gradient(Isometry3& E,
   // dte/dtj
   Jj.template block<3, 3>(0, 0) = Rab;
 
-  // dte/dqi
-  {
-    Matrix3 S;
-    skewT(S, tbc);
-    Ji.template block<3, 3>(0, 3) = Ra * S;
-  }
+  // dte/dqi = 2 Ra [tbc]_x
+  Ji.template block<3, 3>(0, 3) = timesSkew(Ra, 2 * BC.translation());
 
-  // dte/dqj
-  {
-    Matrix3 S;
-    skew(S, tc);
-    Jj.template block<3, 3>(0, 3) = Rab * S;
-  }
+  // dte/dqj = -2 Rab [tc]_x
+  Jj.template block<3, 3>(0, 3) = timesSkew(Rab, -2 * C.translation());
 
-  // dre/dqi
-  {
-    Eigen::Matrix<double, 9, 3, Eigen::ColMajor> M;
-    Matrix3 Sxt;
-    Matrix3 Syt;
-    Matrix3 Szt;
-    internal::skewT(Sxt, Syt, Szt, Rbc);
-    ColMajor33::MapType Mx(M.data());
-    Mx = Ra * Sxt;
-    ColMajor33::MapType My(M.data() + 9);
-    My = Ra * Syt;
-    ColMajor33::MapType Mz(M.data() + 18);
-    Mz = Ra * Szt;
-    Ji.template block<3, 3>(3, 3) = dq_dR * M;
-  }
+  // dre/dqi = -G^T Ra
+  Ji.template block<3, 3>(3, 3).noalias() = -G.transpose() * Ra;
 
-  // dre/dqj
-  {
-    Eigen::Matrix<double, 9, 3, Eigen::ColMajor> M;
-    Matrix3 Sx;
-    Matrix3 Sy;
-    Matrix3 Sz;
-    internal::skew(Sx, Sy, Sz, Rc);
-    ColMajor33::MapType Mx(M.data());
-    Mx = Rab * Sx;
-    ColMajor33::MapType My(M.data() + 9);
-    My = Rab * Sy;
-    ColMajor33::MapType Mz(M.data() + 18);
-    Mz = Rab * Sz;
-    Jj.template block<3, 3>(3, 3) = dq_dR * M;
-  }
+  // dre/dqj = G Rc^T
+  Jj.template block<3, 3>(3, 3).noalias() = G * Rc.transpose();
 }
 
 template <typename Derived>
@@ -204,12 +181,7 @@ void computeEdgeSE3Gradient(Isometry3& E,
 
   Isometry3::ConstLinearPart Re = extractRotation(E);
   Isometry3::ConstLinearPart Ra = extractRotation(A);
-  Isometry3::ConstLinearPart Rb = extractRotation(B);
-  Isometry3::ConstTranslationPart tb = B.translation();
-
-  Eigen::Matrix<double, 3, 9, Eigen::ColMajor> dq_dR;
-  compute_dq_dR(dq_dR, Re(0, 0), Re(1, 0), Re(2, 0), Re(0, 1), Re(1, 1),
-                Re(2, 1), Re(0, 2), Re(1, 2), Re(2, 2));
+  const Matrix3 G = quaternionVectorJacobian(Re);
 
   Ji.setZero();
   Jj.setZero();
@@ -220,45 +192,16 @@ void computeEdgeSE3Gradient(Isometry3& E,
   // dte/dtj
   Jj.template block<3, 3>(0, 0) = Re;
 
-  // dte/dqi
-  {
-    Matrix3 S;
-    skewT(S, tb);
-    Ji.template block<3, 3>(0, 3) = Ra * S;
-  }
+  // dte/dqi = 2 Ra [tb]_x
+  Ji.template block<3, 3>(0, 3) = timesSkew(Ra, 2 * B.translation());
 
   // dte/dqj: this is zero
 
-  Eigen::Matrix<double, 9, 3, Eigen::ColMajor> M;
-  Matrix3 Sxt;
-  Matrix3 Syt;
-  Matrix3 Szt;
-  // dre/dqi
-  {
-    skewT(Sxt, Syt, Szt, Rb);
-    ColMajor33::MapType Mx(M.data());
-    Mx.noalias() = Ra * Sxt;
-    ColMajor33::MapType My(M.data() + 9);
-    My.noalias() = Ra * Syt;
-    ColMajor33::MapType Mz(M.data() + 18);
-    Mz.noalias() = Ra * Szt;
-    Ji.template block<3, 3>(3, 3) = dq_dR * M;
-  }
+  // dre/dqi = -G^T Ra
+  Ji.template block<3, 3>(3, 3).noalias() = -G.transpose() * Ra;
 
-  // dre/dqj
-  {
-    Matrix3& Sx = Sxt;
-    Matrix3& Sy = Syt;
-    Matrix3& Sz = Szt;
-    skew(Sx, Sy, Sz, Matrix3::Identity());
-    ColMajor33::MapType Mx(M.data());
-    Mx.noalias() = Re * Sx;
-    ColMajor33::MapType My(M.data() + 9);
-    My.noalias() = Re * Sy;
-    ColMajor33::MapType Mz(M.data() + 18);
-    Mz.noalias() = Re * Sz;
-    Jj.template block<3, 3>(3, 3) = dq_dR * M;
-  }
+  // dre/dqj = G
+  Jj.template block<3, 3>(3, 3) = G;
 }
 
 template <typename Derived>
@@ -275,42 +218,20 @@ void computeEdgeSE3PriorGradient(Isometry3& E,
   Isometry3::ConstLinearPart Rb = extractRotation(B);
   Isometry3::ConstTranslationPart tb = B.translation();
   E = A * B;
-  Isometry3::ConstLinearPart Re = extractRotation(E);
-
-  Eigen::Matrix<double, 3, 9, Eigen::ColMajor> dq_dR;
-  compute_dq_dR(dq_dR, Re(0, 0), Re(1, 0), Re(2, 0), Re(0, 1), Re(1, 1),
-                Re(2, 1), Re(0, 2), Re(1, 2), Re(2, 2));
+  const Matrix3 G = quaternionVectorJacobian(extractRotation(E));
 
   J.setZero();
 
   // dte/dt
   J.template block<3, 3>(0, 0) = Ra;
 
-  // dte/dq =0
-  // dte/dqj
-  {
-    Matrix3 S;
-    skew(S, tb);
-    J.template block<3, 3>(0, 3) = Ra * S;
-  }
+  // dte/dq = -2 Ra [tb]_x
+  J.template block<3, 3>(0, 3) = timesSkew(Ra, -2 * tb);
 
   // dre/dt =0
 
-  // dre/dq
-  {
-    Eigen::Matrix<double, 9, 3, Eigen::ColMajor> M;
-    Matrix3 Sx;
-    Matrix3 Sy;
-    Matrix3 Sz;
-    internal::skew(Sx, Sy, Sz, Rb);
-    ColMajor33::MapType Mx(M.data() + M.rows() * 0);
-    Mx = (Ra * Sx);
-    ColMajor33::MapType My(M.data() + M.rows() * 1);
-    My = (Ra * Sy);
-    ColMajor33::MapType Mz(M.data() + M.rows() * 2);
-    Mz = (Ra * Sz);
-    J.template block<3, 3>(3, 3) = dq_dR * M;
-  }
+  // dre/dq = G Rb^T
+  J.template block<3, 3>(3, 3).noalias() = G * Rb.transpose();
 }
 
 }  // namespace g2o::internal
