@@ -73,6 +73,15 @@ if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${g2o_RUNTIME_OUTPUT_DIRECTORY})
 endif()
 
+# Relocatable RPATH for the installed shared libraries and executables. The
+# RPATH of an executable is not used to load the libraries it depends on, so
+# each library needs $ORIGIN to find the other g2o libraries next to it.
+# Not for static builds (python wheels) and not when g2o is a subdirectory.
+if(PROJECT_IS_TOP_LEVEL AND BUILD_SHARED_LIBS AND UNIX AND NOT APPLE AND NOT DEFINED CMAKE_INSTALL_RPATH)
+  file(RELATIVE_PATH g2o_BIN_TO_LIB "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+  set(CMAKE_INSTALL_RPATH "\$ORIGIN" "\$ORIGIN/${g2o_BIN_TO_LIB}")
+endif()
+
 # Set standard installation directories
 set(RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
 set(LIBRARY_DESTINATION ${CMAKE_INSTALL_LIBDIR})
