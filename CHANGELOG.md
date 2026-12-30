@@ -44,6 +44,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Levenberg-Marquardt starts with a 100 times smaller damping, 1e-7 instead of 1e-5 times the largest entry on the diagonal of H. Use `setUserLambdaInit()` or the property `initialLambda` to choose it yourself.
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
+- The errors and Jacobians of `EdgeSE2` and the Jacobians of `EdgeSE3`, `EdgeSE3Offset` and `EdgeSE3Prior` are computed faster, the error of `EdgeSE2PointXY` as well.
 - `numConnectedComponents()` and `isConnected()` are much faster for graphs having many components, the time was quadratic in their number.
 - The batch statistics have one entry per iteration which was run instead of one per requested iteration. Times and iteration counts are the sums over the trials of an iteration.
 - `G2OBatchStatistics::globalStats()` is not set anymore after `optimize()` computing batch statistics.
