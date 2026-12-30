@@ -124,13 +124,11 @@ Vector7 Sim3::log() const {
   Vector7 res;
   double sigma = std::log(s_);
 
-  Vector3 omega;
-  Vector3 upsilon;
-
-  Matrix3 R = r_.toRotationMatrix();
-  double d = cst(0.5) * (R(0, 0) + R(1, 1) + R(2, 2) - 1);
-
-  Matrix3 Omega;
+  // stable for all angles including pi, and for both signs of the quaternion
+  const Eigen::AngleAxis<double> angle_axis(r_);
+  const double theta = angle_axis.angle();
+  const Vector3 omega = theta * angle_axis.axis();
+  const Matrix3 Omega = skew(omega);
 
   constexpr double kEps = cst(0.00001);
   Matrix3 I = Matrix3::Identity();
@@ -140,25 +138,18 @@ Vector7 Sim3::log() const {
   double C;
   if (fabs(sigma) < kEps) {
     C = 1;
-    if (d > 1 - kEps) {
-      omega = 0.5 * deltaR(R);
-      Omega = skew(omega);
+    if (theta < kEps) {
       A = cst(1. / 2.);
       B = cst(1. / 6.);
     } else {
-      double theta = std::acos(d);
       double theta2 = theta * theta;
-      omega = theta / (2 * std::sqrt(1 - d * d)) * deltaR(R);
-      Omega = skew(omega);
       A = (1 - std::cos(theta)) / (theta2);
       B = (theta - std::sin(theta)) / (theta2 * theta);
     }
   } else {
     C = (s_ - 1) / sigma;
-    if (d > 1 - kEps) {
+    if (theta < kEps) {
       double sigma2 = sigma * sigma;
-      omega = cst(0.5) * deltaR(R);
-      Omega = skew(omega);
       A = ((sigma - 1) * s_ + 1) / (sigma2);
       B = ((cst(0.5) * sigma2 - sigma + 1) * s_ - 1) /
           (sigma2 *
@@ -169,9 +160,6 @@ Vector7 Sim3::log() const {
       //=limit(theta->0)(s*sigma-s)*cos(theta)/(2*(sigma2+3*theta2))+-s/(2*sigma2)+(s-1)/sigma^3=
       //=(s*sigma-s)/2/sigma2-s/2/sigma2+(s-1)/sigma^3=[(0.5*sigma2-sigma+1)*s-1]/sigma^3
     } else {
-      double theta = std::acos(d);
-      omega = theta / (2 * std::sqrt(1 - d * d)) * deltaR(R);
-      Omega = skew(omega);
       double theta2 = theta * theta;
       double a = s_ * std::sin(theta);
       double b = s_ * std::cos(theta);
@@ -183,7 +171,7 @@ Vector7 Sim3::log() const {
 
   Matrix3 W = A * Omega + B * Omega * Omega + C * I;
 
-  upsilon = W.lu().solve(t_);
+  const Vector3 upsilon = W.lu().solve(t_);
 
   for (int i = 0; i < 3; i++) res[i] = omega[i];
 

@@ -83,6 +83,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
 - `SE3Quat::log()` returned NaN or a wrong result for rotations by pi or very close to it, which affected `EdgeSE3Expmap`.
+- `Sim3::log()` had the same problem, which affected `EdgeSim3`.
 - `VertexSCam` did not update its transformations after `pop()` and `setEstimate()`, g2opy: `set_estimate()`.
 - The CHOLMOD solver did not report a failure for an indefinite matrix.
 - g2opy: `SparseOptimizer.update()` only accepted a single number and read invalid memory. It takes an array of the size of the system now.
