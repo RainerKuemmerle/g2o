@@ -29,7 +29,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - CMake option `G2O_SANITIZE` to build with sanitizers, e.g., `-DG2O_SANITIZE=address,undefined`.
 - Vertices and edges can store values in addition to the estimate or the measurement, see `additionalValues()`.
 - Levenberg-Marquardt can damp each variable by its own diagonal entry as Ceres does, see `setDamping()` or the property `damping`. The default is unchanged.
-- `LinearSolverBlockCholesky`, a sparse Cholesky solver working on blocks of fixed size, and the algorithms `gn_fix3_2_block_eigen`, `gn_fix6_3_block_eigen`, `gn_fix7_3_block_eigen` and their `lm_` variants using it.
+- `LinearSolverBlockCholesky`, a sparse Cholesky solver working on blocks of fixed size, and the algorithms `gn_fix3_2_block_eigen`, `gn_fix6_3_block_eigen`, `gn_fix7_3_block_eigen` and their `lm_` variants using it. It uses AVX2 and FMA for blocks of size 6x6 if the CPU supports them, independent of the compiler flags.
 - g2opy: `AbstractGraph` to read, edit and write graph files without creating vertices and edges.
 - g2opy: `LinearSolverBlockCholeskySE2`, `LinearSolverBlockCholeskySE3` and `LinearSolverBlockCholeskySim3`.
 - g2opy: Further settings and states of Levenberg-Marquardt and Dogleg, e.g., `set_user_lambda_init()`.
