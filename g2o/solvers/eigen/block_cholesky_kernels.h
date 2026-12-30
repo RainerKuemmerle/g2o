@@ -37,9 +37,9 @@
 #define G2O_BLOCK_CHOLESKY_AVX2
 #endif
 
-#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+#ifdef G2O_BLOCK_CHOLESKY_AVX2
 #include "immintrin.h"
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
 #include "intrin.h"
 #endif
 #endif
@@ -55,14 +55,14 @@
 
 namespace g2o::internal {
 
-#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+#ifdef G2O_BLOCK_CHOLESKY_AVX2
 
 //! whether the CPU and the operating system support AVX2 and FMA
 #if defined(_MSC_VER) && defined(__clang__)
 __attribute__((target("xsave")))
 #endif
 inline bool cpuSupportsAvx2Fma() {
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
   int info[4];
   __cpuid(info, 0);
   if (info[0] < 7) return false;
@@ -100,16 +100,16 @@ G2O_TARGET_AVX2 inline void subtractProducts6x6Avx2(const double* factor,
     __m256d upper[6];
     __m128d lower[6];
     G2O_UNROLL_6
-    for (int j = 0; j < 6; ++j) {
+    for (std::ptrdiff_t j = 0; j < 6; ++j) {
       upper[j] = _mm256_loadu_pd(c + (6 * j));
       lower[j] = _mm_loadu_pd(c + (6 * j) + 4);
     }
     G2O_UNROLL_6
-    for (int k = 0; k < 6; ++k) {
+    for (std::ptrdiff_t k = 0; k < 6; ++k) {
       const __m256d columnUpper = _mm256_loadu_pd(a + (6 * k));
       const __m128d columnLower = _mm_loadu_pd(a + (6 * k) + 4);
       G2O_UNROLL_6
-      for (int j = 0; j < 6; ++j) {
+      for (std::ptrdiff_t j = 0; j < 6; ++j) {
         const __m256d factorX = _mm256_broadcast_sd(x + (6 * k) + j);
         upper[j] = _mm256_fnmadd_pd(columnUpper, factorX, upper[j]);
         lower[j] = _mm_fnmadd_pd(columnLower, _mm256_castpd256_pd128(factorX),
@@ -117,7 +117,7 @@ G2O_TARGET_AVX2 inline void subtractProducts6x6Avx2(const double* factor,
       }
     }
     G2O_UNROLL_6
-    for (int j = 0; j < 6; ++j) {
+    for (std::ptrdiff_t j = 0; j < 6; ++j) {
       _mm256_storeu_pd(c + (6 * j), upper[j]);
       _mm_storeu_pd(c + (6 * j) + 4, lower[j]);
     }

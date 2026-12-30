@@ -100,7 +100,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
 
   bool init_ = true;
   int size_ = 0;  ///< number of block columns
-#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+#ifdef G2O_BLOCK_CHOLESKY_AVX2
   //! use the AVX2 kernel for 6x6 blocks
   bool useAvx2_ = internal::cpuSupportsAvx2Fma();
 #else
@@ -314,7 +314,7 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   //! work[rows[p]] -= factor[p] x^T for p in [0, n)
   void subtractProducts(const Block* factor, const int* rows, int n,
                         const Block& x, Block* work) const {
-#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+#ifdef G2O_BLOCK_CHOLESKY_AVX2
     if constexpr (kBlockDim == 6) {
       static_assert(sizeof(Block) == 36 * sizeof(double));
       if (useAvx2_ && n > 0) {
