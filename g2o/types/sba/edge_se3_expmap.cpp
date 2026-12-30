@@ -93,41 +93,6 @@ Matrix6 se3LeftJacobianInverse(const Vector6& xi) {
   return result;
 }
 
-Matrix6 se3CurrentLogDerivative(const SE3Quat& transform) {
-  const Matrix3 rotation = transform.rotation().toRotationMatrix();
-  const double trace = rotation.trace();
-  const double d = cst(0.5) * (trace - cst(1.));
-  if (d <= SE3Quat::kLogNearIdentityThreshold) {
-    return se3LeftJacobianInverse(transform.log());
-  }
-
-  const Vector3 omega = cst(0.5) * deltaR(rotation);
-  const Matrix3 Omega = skew(omega);
-  const Matrix3 M =
-      Matrix3::Identity() - cst(0.5) * Omega + cst(1. / 12.) * (Omega * Omega);
-  const Matrix3 rotational_block =
-      cst(0.5) * (trace * Matrix3::Identity() - rotation.transpose());
-
-  Matrix3 omega_to_upsilon;
-  const Vector3& translation = transform.translation();
-  for (int axis = 0; axis < 3; ++axis) {
-    Vector3 basis = Vector3::Zero();
-    basis[axis] = cst(1.);
-    const Matrix3 basis_hat = skew(basis);
-    omega_to_upsilon.col(axis) =
-        (-cst(0.5) * basis_hat +
-         cst(1. / 12.) * (basis_hat * Omega + Omega * basis_hat)) *
-        translation;
-  }
-
-  Matrix6 result = Matrix6::Zero();
-  result.block<3, 3>(0, 0) = rotational_block;
-  result.block<3, 3>(3, 0) =
-      M * (-skew(translation)) + omega_to_upsilon * rotational_block;
-  result.block<3, 3>(3, 3) = M;
-  return result;
-}
-
 }  // namespace
 
 void EdgeSE3Expmap::computeError() {
@@ -147,7 +112,7 @@ void EdgeSE3Expmap::linearizeOplus() {
   const SE3Quat Tj(v2->estimate());
   const SE3Quat A = Tj.inverse() * measurement_;
   const SE3Quat E = A * Ti;
-  const Matrix6 log_derivative = se3CurrentLogDerivative(E);
+  const Matrix6 log_derivative = se3LeftJacobianInverse(E.log());
 
   jacobianOplusXi_ = log_derivative * A.adj();
   jacobianOplusXj_ = -log_derivative * Tj.inverse().adj();

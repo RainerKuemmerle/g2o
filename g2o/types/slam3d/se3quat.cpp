@@ -116,21 +116,17 @@ void SE3Quat::fromMinimalVector(const Vector6& v) {
 
 Vector6 SE3Quat::log() const {
   Vector6 res;
-  const Matrix3 R = r_.toRotationMatrix();
-  const double d = cst(0.5) * (R(0, 0) + R(1, 1) + R(2, 2) - 1);
-  const Vector3 dR = deltaR(R);
+  // stable for all angles including pi, and for both signs of the quaternion
+  const Eigen::AngleAxis<double> angle_axis(r_);
+  const double theta = angle_axis.angle();
+  const Vector3 omega = theta * angle_axis.axis();
+  const Matrix3 Omega = skew(omega);
 
-  Vector3 omega;
   Matrix3 V_inv;
-  if (d > SE3Quat::kLogNearIdentityThreshold) {
-    omega = 0.5 * dR;
-    const Matrix3 Omega = skew(omega);
+  if (theta < SE3Quat::kSmallAngleThreshold) {
     V_inv = Matrix3::Identity() - cst(0.5) * Omega +
             (cst(1.) / cst(12.)) * (Omega * Omega);
   } else {
-    double theta = std::acos(d);
-    omega = theta / (2 * std::sqrt(1 - d * d)) * dR;
-    const Matrix3 Omega = skew(omega);
     V_inv = (Matrix3::Identity() - cst(0.5) * Omega +
              (1 - theta / (2 * std::tan(theta / 2))) / (theta * theta) *
                  (Omega * Omega));
@@ -158,7 +154,7 @@ SE3Quat SE3Quat::exp(const Vector6& update) {
   Matrix3 R;
   Matrix3 V;
   const Matrix3 Omega2 = Omega * Omega;
-  if (theta < SE3Quat::kExpSmallAngleThreshold) {
+  if (theta < SE3Quat::kSmallAngleThreshold) {
     R = (Matrix3::Identity() + Omega + cst(0.5) * Omega2);
     V = (Matrix3::Identity() + cst(0.5) * Omega + cst(1.) / cst(6.) * Omega2);
   } else {

@@ -41,8 +41,8 @@ namespace g2o {
 
 class G2O_TYPES_SLAM3D_API SE3Quat {
  public:
-  static constexpr double kLogNearIdentityThreshold = 0.99999;
-  static constexpr double kExpSmallAngleThreshold = 1e-5;
+  //! angle below which exp() and log() use a Taylor expansion
+  static constexpr double kSmallAngleThreshold = 1e-5;
 
  protected:
   Quaternion r_;
