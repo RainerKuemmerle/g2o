@@ -347,3 +347,56 @@ TYPED_TEST(BlockCholesky, Statistics) {
     }
   }
 }
+
+namespace {
+//! access to the kernel which updates the blocks
+template <int P>
+class KernelAccess
+    : public g2o::LinearSolverBlockCholesky<Eigen::Matrix<double, P, P>> {
+ public:
+  using KernelAccess::LinearSolverBlockCholesky::subtractProducts;
+  using KernelAccess::LinearSolverBlockCholesky::useAvx2_;
+  using typename KernelAccess::LinearSolverBlockCholesky::Block;
+};
+}  // namespace
+
+// the kernels which the CPU supports, including the one without AVX2
+TYPED_TEST(BlockCholesky, SubtractProducts) {
+  constexpr int kDim = TestFixture::kDim;
+  using Block = typename KernelAccess<kDim>::Block;
+  KernelAccess<kDim> kernel;
+  const bool hasAvx2 = kernel.useAvx2_;
+  const auto random = []() -> Block { return Block::Random(); };
+
+  for (const int n : {0, 1, 2, 3, 9}) {
+    std::vector<Block> factor(n);
+    std::generate(factor.begin(), factor.end(), random);
+    std::vector<int> rows(n);
+    for (int p = 0; p < n; ++p) rows[p] = (2 * p) + 1;
+    std::vector<Block> work((2 * n) + 2);
+    std::generate(work.begin(), work.end(), random);
+    const Block x = random();
+
+    std::vector<Block> expected = work;
+    for (int p = 0; p < n; ++p)
+      expected[rows[p]].noalias() -= factor[p] * x.transpose();
+
+    for (const bool useAvx2 : {false, hasAvx2}) {
+      kernel.useAvx2_ = useAvx2;
+      std::vector<Block> result = work;
+      kernel.subtractProducts(factor.data(), rows.data(), n, x, result.data());
+      for (size_t i = 0; i < result.size(); ++i)
+        EXPECT_TRUE(result[i].isApprox(expected[i], 1e-12))
+            << "block " << i << " of n=" << n << " AVX2 " << useAvx2;
+    }
+  }
+}
+
+// the whole decomposition with and without the AVX2 kernel
+TEST(BlockCholeskyKernel, SolutionWithoutAvx2) {
+  RandomSystem<6> system(40, 120, 7);
+  KernelAccess<6> solver;
+  expectSolution<6>(solver, system);
+  solver.useAvx2_ = false;
+  expectSolution<6>(solver, system);
+}

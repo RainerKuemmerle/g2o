@@ -3,6 +3,7 @@ add_library(solver_eigen ${G2O_LIB_TYPE}
   eigen_amd.h
   linear_solver_eigen.h
   linear_solver_block_cholesky.h
+  block_cholesky_kernels.h
 )
 set_target_properties(solver_eigen PROPERTIES OUTPUT_NAME ${LIB_PREFIX}solver_eigen)
 set_target_properties(solver_eigen PROPERTIES

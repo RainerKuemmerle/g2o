@@ -41,6 +41,7 @@
 #include "g2o/core/linear_solver.h"
 #include "g2o/core/marginal_covariance_cholesky.h"
 #include "g2o/core/matrix_structure.h"
+#include "g2o/solvers/eigen/block_cholesky_kernels.h"
 #include "g2o/solvers/eigen/eigen_amd.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/timeutil.h"
@@ -99,6 +100,12 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
 
   bool init_ = true;
   int size_ = 0;  ///< number of block columns
+#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+  //! use the AVX2 kernel for 6x6 blocks
+  bool useAvx2_ = internal::cpuSupportsAvx2Fma();
+#else
+  bool useAvx2_ = false;
+#endif
 
   /** symbolic decomposition, constant for a given pattern **/
   //! permutation_[i] is the position of block i after re-ordering
@@ -305,8 +312,18 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   }
 
   //! work[rows[p]] -= factor[p] x^T for p in [0, n)
-  static void subtractProducts(const Block* factor, const int* rows, int n,
-                               const Block& x, Block* work) {
+  void subtractProducts(const Block* factor, const int* rows, int n,
+                        const Block& x, Block* work) const {
+#if defined(G2O_BLOCK_CHOLESKY_AVX2)
+    if constexpr (kBlockDim == 6) {
+      static_assert(sizeof(Block) == 36 * sizeof(double));
+      if (useAvx2_ && n > 0) {
+        internal::subtractProducts6x6Avx2(factor->data(), rows, n, x.data(),
+                                          work->data());
+        return;
+      }
+    }
+#endif
     for (int p = 0; p < n; ++p) subtractProduct(factor[p], x, work[rows[p]]);
   }
 
