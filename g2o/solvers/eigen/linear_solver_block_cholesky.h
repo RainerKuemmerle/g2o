@@ -285,6 +285,31 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
   }
 
   /** kernels on single blocks, L is lower triangular **/
+  //! c -= a x^T
+  static void subtractProduct(const Block& a, const Block& x, Block& c) {
+    if constexpr (kBlockDim == 3) {
+      // Eigen's product is slow for these small blocks. Compute the rows 0 and
+      // 1 with packets and row 2 on its own. The product is computed before c,
+      // which may miss the cache, is read.
+      Eigen::Vector2d top[3];
+      for (int j = 0; j < 3; ++j)
+        top[j] = a.col(0).template head<2>() * x(j, 0) +
+                 a.col(1).template head<2>() * x(j, 1) +
+                 a.col(2).template head<2>() * x(j, 2);
+      const Eigen::RowVector3d bottom = a.row(2) * x.transpose();
+      for (int j = 0; j < 3; ++j) c.col(j).template head<2>() -= top[j];
+      c.row(2) -= bottom;
+    } else {
+      c.noalias() -= a * x.transpose();
+    }
+  }
+
+  //! work[rows[p]] -= factor[p] x^T for p in [0, n)
+  static void subtractProducts(const Block* factor, const int* rows, int n,
+                               const Block& x, Block* work) {
+    for (int p = 0; p < n; ++p) subtractProduct(factor[p], x, work[rows[p]]);
+  }
+
   /**
    * Solve X L^T = B^T for X. The substitution proceeds column by column of X,
    * such that it is vectorized over the rows.
@@ -391,8 +416,10 @@ class LinearSolverBlockCholesky : public LinearSolverCCS<MatrixType> {
         Block& lki = factor_[columnEnd_[i]];  // the block in row k, column i
         solveOffDiagonal(factor_[begin], inverseDiagonal_[i], work_[i], lki);
         work_[i].setZero();
-        for (int p = begin + 1; p < columnEnd_[i]; ++p)
-          work_[factorRowIndex_[p]].noalias() -= factor_[p] * lki.transpose();
+        // update the rows between i and k, computed by the previous rows
+        subtractProducts(factor_.data() + begin + 1,
+                         factorRowIndex_.data() + begin + 1,
+                         columnEnd_[i] - begin - 1, lki, work_.data());
         subtractOuterProduct(diagonal, lki);
         if (b) y_[k].noalias() -= lki * y_[i];
         ++columnEnd_[i];
