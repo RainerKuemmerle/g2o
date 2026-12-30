@@ -122,6 +122,11 @@ G2O_TARGET_AVX2 inline void subtractProducts6x6Avx2(const double* factor,
       _mm_storeu_pd(c + (6 * j) + 4, lower[j]);
     }
   }
+#if defined(_MSC_VER) && !defined(__clang__)
+  // avoids slowing down the SSE code which follows, without /arch:AVX2 do not
+  // rely on MSVC for it. The other compilers take care of it on their own.
+  _mm256_zeroupper();
+#endif
 }
 
 #endif  // G2O_BLOCK_CHOLESKY_AVX2
