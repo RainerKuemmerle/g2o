@@ -24,12 +24,15 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <cmath>
+
 #include "gtest/gtest.h"
 #include "unit_test/test_helper/evaluate_jacobian.h"
 #include "unit_test/test_helper/random_state.h"
 
 #include "g2o/core/jacobian_workspace.h"
 #include "g2o/core/optimizable_graph.h"
+#include "g2o/types/sim3/sim3.h"
 #include "g2o/types/sim3/types_seven_dof_expmap.h"
 
 using namespace std;
@@ -68,5 +71,48 @@ TEST(Sim3, EdgeSim3Jacobian) {
     e.setMeasurement(randomSim3());
 
     evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace);
+  }
+}
+
+TEST(Sim3, HalfTurnLog) {
+  const double pi = std::acos(-1.);
+  const Sim3 pose(Quaternion(0., 0., 0., 1.), Vector3(1., 0., 2.), 1.);
+  Vector7 expected;
+  expected << 0., 0., pi, 0., -pi / 2., 2., 0.;
+
+  const Vector7 tangent = pose.log();
+
+  ASSERT_TRUE(tangent.allFinite());
+  EXPECT_NEAR(0., (tangent - expected).norm(), 1e-12);
+}
+
+TEST(Sim3, LogRoundTrip) {
+  const double pi = std::acos(-1.);
+  const Vector3 axis = Vector3(1., -2., 3.).normalized();
+  const Vector3 translation(.4, -.7, 1.2);
+  for (const double scale : {1., 1. + 1e-7, .5, 2.}) {
+    SCOPED_TRACE(scale);
+    for (const double angle : {0., 1e-8, 1e-3, -.5, .5, pi - 1e-4, pi - 1e-7,
+                               pi - 1e-9, pi, pi + 1e-9, pi + 1e-4}) {
+      SCOPED_TRACE(angle);
+      for (const double sign : {1., -1.}) {
+        SCOPED_TRACE(sign);
+        Sim3 pose(Quaternion::Identity(), translation, scale);
+        pose.rotation() = Quaternion(Eigen::AngleAxisd(angle, axis));
+        pose.rotation().coeffs() *= sign;
+
+        const Vector7 tangent = pose.log();
+
+        ASSERT_TRUE(tangent.allFinite());
+        const Sim3 result(tangent);
+        EXPECT_NEAR(0.,
+                    (result.rotation().toRotationMatrix() -
+                     pose.rotation().toRotationMatrix())
+                        .norm(),
+                    1e-11);
+        EXPECT_NEAR(0., (result.translation() - translation).norm(), 1e-11);
+        EXPECT_NEAR(scale, result.scale(), 1e-12);
+      }
+    }
   }
 }
