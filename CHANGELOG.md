@@ -61,6 +61,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - The parameters of the camera were lost when saving or loading `VertexCam`, `VertexSim3Expmap`, `EdgeSE3ProjectXYZ`, `EdgeStereoSE3ProjectXYZ` and their variants for optimizing only the pose.
 - `EdgeStereoSE3ProjectXYZ` and `EdgeStereoSE3ProjectXYZOnlyPose` partly used single precision to project a point.
 - `find_package(g2o)` failed if g2o was built with OpenGL, or as a static library with CHOLMOD or JSON.
+- The installed shared libraries find each other without `LD_LIBRARY_PATH`, and the install can be moved.
 - `removeVertex()` kept the edges of the vertex, i.e., the vertex was still part of the optimization.
 - `changeId()` lost the vertex, if the new ID was already in use.
 - `addEdge()` kept an edge in the graph after failing to resolve its parameters or caches.
