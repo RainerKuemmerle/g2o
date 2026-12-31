@@ -63,6 +63,7 @@ class G2O_CORE_API OptimizationAlgorithmDogleg
   SolverResult solve(int iteration, bool online = false) override;
 
   void printVerbose(std::ostream& os) const override;
+  [[nodiscard]] bool tracksActiveErrors() const override { return true; }
 
   //! return the type of the last step taken by the algorithm
   [[nodiscard]] Step lastStep() const { return lastStep_; }

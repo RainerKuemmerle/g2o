@@ -823,6 +823,8 @@ bool BlockSolver<Traits>::buildSystem() {
 #endif
   }
 
+  optimizer_->setActiveErrorsUpToDate(true);
+
   // flush the current system in a sparse block matrix
 #ifdef G2O_OPENMP
 #pragma omp parallel for default( \

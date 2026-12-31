@@ -294,6 +294,31 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
   void computeActiveErrors();
 
   /**
+   * Like computeActiveErrors(), but within optimize() nothing is done if the
+   * cached errors belong to the current estimates already. Meant for actions
+   * running during the optimization. Estimates, measurements or the like which
+   * an action changes are noticed after the action returns, call
+   * computeActiveErrors() if the same action needs the errors.
+   */
+  void computeActiveErrorsIfOutdated();
+
+  /**
+   * State whether the cached errors of all active edges belong to the current
+   * estimates. Set by computeActiveErrors() and Solver::buildSystem(), cleared
+   * by update() and pop(). An OptimizationAlgorithm which changes estimates
+   * otherwise and returns true in tracksActiveErrors() has to clear it.
+   */
+  void setActiveErrorsUpToDate(bool upToDate) {
+    activeErrorsUpToDate_ = upToDate;
+  }
+
+  /**
+   * Actions may change the estimates or the graph, the errors are outdated
+   * afterwards unless the action is a SparseOptimizerTerminateAction.
+   */
+  void postIteration(int iter) override;
+
+  /**
    * Run the actions registered by addComputeErrorAction(). They have to run
    * before errors are evaluated, i.e., computeActiveErrors() and
    * Solver::buildSystem() call this.
@@ -362,6 +387,10 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
       batchStatistics_;  ///< global statistics of the optimizer, e.g., timing,
                          ///< num-non-zeros
   bool computeBatchStatistics_{false};
+
+ private:
+  bool activeErrorsUpToDate_{false};
+  bool optimizing_{false};  //!< within optimize()
 };
 }  // namespace g2o
 

@@ -86,6 +86,14 @@ class G2O_CORE_API OptimizationAlgorithm {
    */
   virtual void printVerbose(std::ostream& os) const { (void)os; };
 
+  /**
+   * True if solve() changes the estimates only by update() and pop() of the
+   * optimizer, or clears SparseOptimizer::setActiveErrorsUpToDate() itself.
+   * The optimizer then does not compute errors again which are known after
+   * solve(). A derived class doing otherwise has to return false.
+   */
+  [[nodiscard]] virtual bool tracksActiveErrors() const { return false; }
+
   //! return the optimizer operating on
   [[nodiscard]] const SparseOptimizer* optimizer() const { return optimizer_; }
   SparseOptimizer* optimizer() { return optimizer_; }

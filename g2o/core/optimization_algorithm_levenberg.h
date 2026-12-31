@@ -80,6 +80,7 @@ class G2O_CORE_API OptimizationAlgorithmLevenberg
   SolverResult solve(int iteration, bool online = false) override;
 
   void printVerbose(std::ostream& os) const override;
+  [[nodiscard]] bool tracksActiveErrors() const override { return true; }
 
   //! return the currently used damping factor
   [[nodiscard]] double currentLambda() const { return currentLambda_; }

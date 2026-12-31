@@ -63,6 +63,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 ### Changed
 
+- Within `optimize()` errors which are known are not computed again for the terminate action, the verbose output and the batch statistics, e.g., after an accepted step of Levenberg-Marquardt. Compute error actions run only if the errors are computed. Actions can use `computeActiveErrorsIfOutdated()`.
 - Errors and Jacobians are evaluated together, which the optimization algorithms use instead of computing all errors before linearizing. The common pose graph and bundle adjustment edges and edges using automatic differentiation share the terms of both.
 - Levenberg-Marquardt starts with a 100 times smaller damping, 1e-7 instead of 1e-5 times the largest entry on the diagonal of H. Use `setUserLambdaInit()` or the property `initialLambda` to choose it yourself.
 - Computing marginals is faster, in particular if only a few blocks are requested.

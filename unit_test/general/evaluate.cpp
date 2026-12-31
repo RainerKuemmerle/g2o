@@ -19,6 +19,7 @@
 #include "g2o/core/optimization_algorithm_gauss_newton.h"
 #include "g2o/core/optimization_algorithm_levenberg.h"
 #include "g2o/core/sparse_optimizer.h"
+#include "g2o/core/sparse_optimizer_terminate_action.h"
 #include "g2o/solvers/eigen/linear_solver_eigen.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/vertex_se2.h"
@@ -354,4 +355,87 @@ TEST(Evaluate, ComputeErrorActionRuns) {
     // at least once before building the system
     EXPECT_GE(action->calls, 1);
   }
+}
+
+namespace {
+
+class CountingEdgeSE2 : public g2o::EdgeSE2 {
+ public:
+  bool evaluate(bool withJacobians) override {
+    ++calls;
+    return g2o::EdgeSE2::evaluate(withJacobians);
+  }
+  int calls = 0;
+};
+
+/**
+ * Checks the errors which are considered up to date and moves the estimates
+ * afterwards.
+ */
+class PerturbingAction : public g2o::HyperGraphAction {
+ public:
+  explicit PerturbingAction(g2o::SparseOptimizer& optimizer)
+      : optimizer_(optimizer) {}
+  bool operator()(const g2o::HyperGraph& /*graph*/,
+                  Parameters& parameters) override {
+    if (static_cast<ParametersIteration&>(parameters).iteration < 0)
+      return true;
+    optimizer_.computeActiveErrorsIfOutdated();
+    const double cached = optimizer_.activeChi2();
+    optimizer_.computeActiveErrors();
+    EXPECT_DOUBLE_EQ(cached, optimizer_.activeChi2());
+    auto* v = static_cast<g2o::VertexSE2*>(optimizer_.vertex(3).get());
+    v->setEstimate(v->estimate() * g2o::SE2(0.1, 0., 0.));
+    ++calls;
+    return true;
+  }
+  int calls = 0;
+
+ private:
+  g2o::SparseOptimizer& optimizer_;
+};
+
+}  // namespace
+
+TEST(ActiveErrors, ActionChangingTheEstimates) {
+  for (const Algorithm algorithm :
+       {Algorithm::kGaussNewton, Algorithm::kLevenberg, Algorithm::kDogleg}) {
+    g2o::SparseOptimizer optimizer;
+    optimizer.setAlgorithm(makeAlgorithm(algorithm));
+    buildRing<g2o::EdgeSE2>(optimizer);
+    // two instances, whichever runs second would see outdated errors
+    auto first = std::make_shared<PerturbingAction>(optimizer);
+    auto second = std::make_shared<PerturbingAction>(optimizer);
+    optimizer.addPostIterationAction(first);
+    optimizer.addPostIterationAction(second);
+    optimizer.initializeOptimization();
+    ASSERT_GT(optimizer.optimize(3), 0);
+    EXPECT_GT(first->calls, 0);
+    EXPECT_GT(second->calls, 0);
+  }
+}
+
+TEST(ActiveErrors, TerminateActionDoesNotComputeThemAgain) {
+  g2o::SparseOptimizer optimizer;
+  optimizer.setAlgorithm(makeAlgorithm(Algorithm::kLevenberg));
+  buildRing<CountingEdgeSE2>(optimizer);
+  auto action = std::make_shared<g2o::SparseOptimizerTerminateAction>();
+  action->setGainThreshold(0.);
+  optimizer.addPostIterationAction(action);
+  optimizer.setComputeBatchStatistics(true);
+  optimizer.initializeOptimization();
+  auto edge = std::static_pointer_cast<CountingEdgeSE2>(
+      optimizer.activeEdges().front());
+  edge->calls = 0;
+  const int iterations = optimizer.optimize(3);
+  ASSERT_EQ(iterations, 3);
+  int trials = 0;
+  for (const auto& statistics : optimizer.batchStatistics())
+    trials += statistics.levenbergIterations;
+  ASSERT_EQ(trials, iterations) << "a step has been rejected";
+  // once while building the system and once per trial
+  EXPECT_EQ(edge->calls, 2 * iterations);
+  const double chi2 = optimizer.batchStatistics().back().chi2;
+  optimizer.computeActiveErrors();
+  EXPECT_DOUBLE_EQ(chi2, optimizer.activeRobustChi2());
 }
