@@ -504,7 +504,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     virtual bool setMeasurementFromState();
 
     //! if NOT NULL, error of this edge will be robustifed with the kernel
-    [[nodiscard]] std::shared_ptr<RobustKernel> robustKernel() const {
+    [[nodiscard]] const std::shared_ptr<RobustKernel>& robustKernel() const {
       return robustKernel_;
     }
     /**
@@ -624,7 +624,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     [[nodiscard]] int64_t internalId() const { return internalId_; }
 
     bool setParameterId(int argNum, IdType paramId);
-    [[nodiscard]] std::shared_ptr<Parameter> parameter(int argNo) const {
+    [[nodiscard]] const std::shared_ptr<Parameter>& parameter(int argNo) const {
       return parameters_.at(argNo);
     }
     [[nodiscard]] size_t numParameters() const { return parameters_.size(); }

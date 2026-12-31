@@ -45,7 +45,7 @@ bool EdgeProjectXYZ2UV::evaluate(bool withJacobians) {
   const VertexSE3Expmap* v1 = vertexXnRaw<1>();
   const VertexPointXYZ* v2 = vertexXnRaw<0>();
   const Vector3 xyz_trans = v1->estimate().map(v2->estimate());
-  auto cam = std::static_pointer_cast<CameraParameters>(parameter(0));
+  const auto* cam = static_cast<const CameraParameters*>(parameters_[0].get());
   error_ = measurement() - cam->cam_map(xyz_trans);
   if (!withJacobians) return true;
 

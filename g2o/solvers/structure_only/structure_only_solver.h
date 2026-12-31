@@ -188,7 +188,8 @@ class StructureOnlySolver : public OptimizationAlgorithm {
               double new_chi2 = 0;
               for (auto* e : track) {
                 e->computeError();
-                std::shared_ptr<RobustKernel> robust_kernel = e->robustKernel();
+                const std::shared_ptr<RobustKernel>& robust_kernel =
+                    e->robustKernel();
                 if (robust_kernel) {
                   Vector3 rho;
                   robust_kernel->robustify(e->chi2(), rho);

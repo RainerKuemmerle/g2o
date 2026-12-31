@@ -29,19 +29,16 @@
 
 #include <algorithm>
 #include <cassert>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
 #include "g2o/autodiff/autodiff.h"
 #include "g2o/core/eigen_types.h"
+#include "g2o/core/optimizable_graph.h"
 #include "g2o/core/type_traits.h"
 
 namespace g2o {
-
-namespace internal {
-template <int...>
-struct IntPack;
-}  // namespace internal
 
 /**
  * functor object to access the estimate data of an edge.
@@ -57,55 +54,48 @@ class EstimateAccessor {
                        K>::EstimateType>::kIsVector != 0,
                    double*>
   data(Edge* that) {
-    return const_cast<double*>(that->template vertexXn<K>()->estimate().data());
+    return const_cast<double*>(vertex<K>(that)->estimate().data());
   }
 
   /**
    * VertexXnType's EstimateType is not a vector type. In this fallback method,
-   * we buffer the estimates into a unordered map.
+   * we convert the estimate into a buffer.
    */
   template <int K>
   std::enable_if_t<TypeTraits<typename Edge::template VertexXnType<
                        K>::EstimateType>::kIsVector == 0,
                    double*>
   data(Edge* that) {
-    VectorX& data_buffer = buffer_[K];
-    if (data_buffer.size() > 0) {  // trivial caching
-      return data_buffer.data();
-    }
-    data_buffer =
-        TypeTraits<typename Edge::template VertexXnType<K>::EstimateType>::
-            toVector(that->template vertexXn<K>()->estimate());
-    return data_buffer.data();
+    auto& buffer = std::get<K>(buffer_);
+    buffer = TypeTraits<typename Edge::template VertexXnType<K>::EstimateType>::
+        toVector(vertex<K>(that)->estimate());
+    return buffer.data();
   }
 
  private:
-  //! An empty struct
-  struct EmptyBuffer {};
-  //! Array for storing the estimates as vector
-  using Buffer = std::array<VectorX, Edge::kNrOfVertices>;
+  template <int K>
+  static const typename Edge::template VertexXnType<K>* vertex(Edge* that) {
+    return static_cast<const typename Edge::template VertexXnType<K>*>(
+        that->vertices()[K].get());
+  }
 
-  template <typename>
-  struct AnyNonVectorEstimateTypePack;
-
-  template <std::size_t... Ints>
-  struct AnyNonVectorEstimateTypePack<std::index_sequence<Ints...>> {
-    // kValue = true iff kIsVector == 0 for all EstimateType
-    static constexpr bool kValue = std::is_same<
-        internal::IntPack<TypeTraits<typename Edge::template VertexXnType<
-                              Ints>::EstimateType>::kIsVector...,
-                          0>,
-        internal::IntPack<0, TypeTraits<typename Edge::template VertexXnType<
-                                 Ints>::EstimateType>::kIsVector...>>::value;
+  //! fixed size if the dimension of the estimate is known
+  template <int K>
+  struct BufferEntry {
+    static constexpr int kDim =
+        TypeTraits<typename Edge::template VertexXnType<K>::EstimateType>::
+            kVectorDimension;
+    using type = VectorN<(kDim > 0 ? kDim : Eigen::Dynamic)>;
   };
-  static constexpr bool kAnyNonVectorEstimateType =
-      AnyNonVectorEstimateTypePack<
-          std::make_index_sequence<Edge::kNrOfVertices>>::kValue;
+  template <typename>
+  struct BufferType;
+  template <std::size_t... Ints>
+  struct BufferType<std::index_sequence<Ints...>> {
+    using type = std::tuple<typename BufferEntry<Ints>::type...>;
+  };
 
-  // An array for buffering the data or an empty struct
-  using StorageType = typename std::conditional_t<kAnyNonVectorEstimateType,
-                                                  Buffer, EmptyBuffer>;
-  StorageType buffer_;
+  typename BufferType<std::make_index_sequence<Edge::kNrOfVertices>>::type
+      buffer_;
 };
 
 /**
@@ -124,7 +114,9 @@ class EstimateAccessorGet {
     auto& buffer = std::get<K>(estimateBuffer_);
     buffer.resize(that->template vertexDimension<K>());
     auto* rawBuffer = const_cast<double*>(buffer.data());
-    bool gotData = that->template vertexXn<K>()->getEstimateData(rawBuffer);
+    bool gotData = static_cast<const typename Edge::template VertexXnType<K>*>(
+                       that->vertices()[K].get())
+                       ->getEstimateData(rawBuffer);
     assert(gotData && "Called getEstimateData, but seems unimplemented");
     return gotData ? rawBuffer : nullptr;
   }
@@ -306,7 +298,7 @@ class AutoDifferentiation {
     // pointers to the Jacobians, set to NULL if vertex is fixed to skip
     // computation
     double* jacobians[] = {
-        that->template vertexXn<Ints>()->fixed()
+        isFixed<Ints>(that)
             ? nullptr
             : const_cast<double*>(std::get<Ints>(ad_jacobians).data())...};
     // Calls the automatic differentiation for evaluation of the Jacobians.
@@ -324,13 +316,20 @@ class AutoDifferentiation {
     }
     // copy over the Jacobians (convert row-major -> column-major) for non-fixed
     // vertices
-    (void(that->template vertexXn<Ints>()->fixed()
+    (void(isFixed<Ints>(that)
               ? (that->template jacobianOplusXn<Ints>().setZero(), 0)
               : (assign(that->template jacobianOplusXn<Ints>(),
                         std::get<Ints>(ad_jacobians)),
                  0)),
      ...);
     return true;
+  }
+
+  template <int K>
+  static bool isFixed(Edge* that) {
+    return static_cast<const OptimizableGraph::Vertex*>(
+               that->vertices()[K].get())
+        ->fixed();
   }
 
   //! helper function to perform a = b
