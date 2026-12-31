@@ -43,6 +43,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)` and `constructQuadraticForm()` as `final`. Override `linearizeAndConstructQuadraticForm()` instead, which the optimization calls once per edge.
 - `Solver::buildSystem()` evaluates the errors of the active edges along with the Jacobians and has to run the compute error actions, see `SparseOptimizer::performComputeErrorActions()`. `linearizeAndConstructQuadraticForm()` of an edge does not need a preceding `computeError()`.
 - The batch statistics count the errors computed while building the system to `timeQuadraticForm` instead of `timeResiduals`.
+- `robustKernel()` and `parameter()` of an edge return a const reference to the `std::shared_ptr`.
 - `computeEdgeSE3Gradient()` and `computeEdgeSE3PriorGradient()` take the inverse of the measurement and return the error vector instead of the transformation.
 
 ### Added
@@ -63,6 +64,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 ### Changed
 
+- Fewer atomic reference counts in the optimization and no allocations for the estimates in automatic differentiation.
 - Within `optimize()` errors which are known are not computed again for the terminate action, the verbose output and the batch statistics, e.g., after an accepted step of Levenberg-Marquardt. Compute error actions run only if the errors are computed. Actions can use `computeActiveErrorsIfOutdated()`.
 - Errors and Jacobians are evaluated together, which the optimization algorithms use instead of computing all errors before linearizing. The common pose graph and bundle adjustment edges and edges using automatic differentiation share the terms of both.
 - Levenberg-Marquardt starts with a 100 times smaller damping, 1e-7 instead of 1e-5 times the largest entry on the diagonal of H. Use `setUserLambdaInit()` or the property `initialLambda` to choose it yourself.

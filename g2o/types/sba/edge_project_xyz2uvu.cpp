@@ -41,7 +41,7 @@ EdgeProjectXYZ2UVU::EdgeProjectXYZ2UVU() {
 bool EdgeProjectXYZ2UVU::evaluate(bool /*withJacobians*/) {
   const VertexSE3Expmap* v1 = vertexXnRaw<1>();
   const VertexPointXYZ* v2 = vertexXnRaw<0>();
-  auto cam = std::static_pointer_cast<CameraParameters>(parameter(0));
+  auto* cam = static_cast<CameraParameters*>(parameters_[0].get());
   error_ = measurement() -
            cam->stereocam_uvu_map(v1->estimate().map(v2->estimate()));
   return false;

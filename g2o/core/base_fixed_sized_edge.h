@@ -148,7 +148,7 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   }
   template <int VertexN>
    std::enable_if_t<VertexXnType<VertexN>::kDimension == -1, int> vertexDimension() const {
-    return vertexXn<VertexN>()->dimension();
+    return vertexXnRaw<VertexN>()->dimension();
   }
   // clang-format on
   /**
@@ -530,7 +530,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus_allocate(
   (new (&std::get<Ints>(jacobianOplus_))
        JacobianType<D, VertexDimension<Ints>()>(
            jacobianWorkspace.workspaceForVertex(Ints), D < 0 ? dimension_ : D,
-           VertexDimension<Ints>() < 0 ? vertexXn<Ints>()->dimension()
+           VertexDimension<Ints>() < 0 ? vertexXnRaw<Ints>()->dimension()
                                        : VertexDimension<Ints>()),
    ...);
 }
@@ -538,7 +538,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus_allocate(
 template <int D, typename E, typename... VertexTypes>
 template <int N>
 void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusN() {
-  auto vertex = vertexXn<N>();
+  auto* vertex = vertexXnRaw<N>();
 
   if (vertex->fixed()) return;
 
