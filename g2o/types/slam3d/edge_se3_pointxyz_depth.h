@@ -50,10 +50,7 @@ class G2O_TYPES_SLAM3D_API EdgeSE3PointXYZDepth
   EdgeSE3PointXYZDepth();
 
   // return the error estimate as a 3-vector
-  void computeError() override;
-  // jacobian
-  void linearizeOplus() override;
-
+  bool evaluate(bool withJacobians) override;
   bool setMeasurementFromState() override;
 
   double initialEstimatePossible(const OptimizableGraph::VertexSet& from,

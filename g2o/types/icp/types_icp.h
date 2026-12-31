@@ -32,7 +32,6 @@
 #include "g2o/types/slam3d/vertex_se3.h"
 
 #define GICP_ANALYTIC_JACOBIANS
-// #define SCAM_ANALYTIC_JACOBIANS
 
 #include "Eigen/Core"
 #include "Eigen/Geometry"
@@ -60,13 +59,8 @@ class BaseEdgeVVGicp
   bool pl_pl = false;
   Matrix3 cov0, cov1;
 
-  // return the error estimate as a 3-vector
-  void computeError() override;
-
-  // try analytic jacobians
-#ifdef GICP_ANALYTIC_JACOBIANS
-  void linearizeOplus() override;
-#endif
+  // error estimate as a 3-vector, Jacobians with GICP_ANALYTIC_JACOBIANS
+  bool evaluate(bool withJacobians) override;
 
  protected:
   // global derivative matrices
@@ -88,9 +82,16 @@ const Matrix3 BaseEdgeVVGicp<VertexType>::kDRidz =
     (Matrix3() << 0.0, 2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         .finished();  // differential quat matrices
 
-// return the error estimate as a 3-vector
+// Jacobian
+// [ -R0'*R1 | R0 * dRdx/ddx * 0p1 ]
+// [  R0'*R1 | R0 * dR'dx/ddx * 0p1 ]
+//
+// jacobian defined as:
+//    f(T0,T1) =  dR0.inv() * T0.inv() * (T1 * dR1 * p1 + dt1) - dt0
+//    df/dx0 = [-I, d[dR0.inv()]/dq0 * T01 * p1]
+//    df/dx1 = [R0, T01 * d[dR1]/dq1 * p1]
 template <typename VertexType>
-void BaseEdgeVVGicp<VertexType>::computeError() {
+bool BaseEdgeVVGicp<VertexType>::evaluate(bool withJacobians) {
   // from <ViewPoint> to <Point>
   const VertexType* vp0 = this->template vertexXnRaw<0>();
   const VertexType* vp1 = this->template vertexXnRaw<1>();
@@ -106,38 +107,25 @@ void BaseEdgeVVGicp<VertexType>::computeError() {
   // this is simple Euclidean distance, for now
   this->error_ = p1 - this->measurement().pos0;
 
-  if (!pl_pl) return;
-
-  // re-define the information matrix
-  // topLeftCorner<3,3>() is the rotation()
-  const Matrix3 transform = (vp0->estimate().inverse() * vp1->estimate())
-                                .matrix()
-                                .template topLeftCorner<3, 3>();
-  this->information() =
-      (cov0 + transform * cov1 * transform.transpose()).inverse();
-}
-
-// Jacobian
-// [ -R0'*R1 | R0 * dRdx/ddx * 0p1 ]
-// [  R0'*R1 | R0 * dR'dx/ddx * 0p1 ]
+  if (pl_pl) {
+    // re-define the information matrix
+    // topLeftCorner<3,3>() is the rotation()
+    const Matrix3 transform = (vp0->estimate().inverse() * vp1->estimate())
+                                  .matrix()
+                                  .template topLeftCorner<3, 3>();
+    this->information() =
+        (cov0 + transform * cov1 * transform.transpose()).inverse();
+  }
 
 #ifdef GICP_ANALYTIC_JACOBIANS
-
-// jacobian defined as:
-//    f(T0,T1) =  dR0.inv() * T0.inv() * (T1 * dR1 * p1 + dt1) - dt0
-//    df/dx0 = [-I, d[dR0.inv()]/dq0 * T01 * p1]
-//    df/dx1 = [R0, T01 * d[dR1]/dq1 * p1]
-template <typename VertexType>
-void BaseEdgeVVGicp<VertexType>::linearizeOplus() {
-  VertexType* vp0 = this->template vertexXnRaw<0>();
-  VertexType* vp1 = this->template vertexXnRaw<1>();
+  if (!withJacobians) return true;
 
   // topLeftCorner<3,3>() is the rotation matrix
-  const Vector3& p1 = this->measurement().pos1;
+  const Vector3& pos1 = this->measurement().pos1;
 
   // this could be more efficient
   if (!vp0->fixed()) {
-    const Vector3 p1t = vp0->estimate().inverse() * vp1->estimate() * p1;
+    const Vector3 p1t = vp0->estimate().inverse() * vp1->estimate() * pos1;
     this->jacobianOplusXi_.template block<3, 3>(0, 0) = -Matrix3::Identity();
     this->jacobianOplusXi_.template block<3, 1>(0, 3) = kDRidx * p1t;
     this->jacobianOplusXi_.template block<3, 1>(0, 4) = kDRidy * p1t;
@@ -150,14 +138,18 @@ void BaseEdgeVVGicp<VertexType>::linearizeOplus() {
         vp1->estimate().matrix().template topLeftCorner<3, 3>();
     this->jacobianOplusXj_.template block<3, 3>(0, 0) = R0T;
     this->jacobianOplusXj_.template block<3, 1>(0, 3) =
-        R0T * kDRidx.transpose() * p1;
+        R0T * kDRidx.transpose() * pos1;
     this->jacobianOplusXj_.template block<3, 1>(0, 4) =
-        R0T * kDRidy.transpose() * p1;
+        R0T * kDRidy.transpose() * pos1;
     this->jacobianOplusXj_.template block<3, 1>(0, 5) =
-        R0T * kDRidz.transpose() * p1;
+        R0T * kDRidz.transpose() * pos1;
   }
-}
+  return true;
+#else
+  (void)withJacobians;
+  return false;
 #endif
+}
 
 //! GICP between two VertexSE3
 class G2O_TYPES_ICP_API EdgeVVGicp : public BaseEdgeVVGicp<VertexSE3> {};
@@ -239,12 +231,7 @@ class G2O_TYPES_ICP_API EdgeXyzVsc
     : public BaseBinaryEdge<3, Vector3, VertexPointXYZ, VertexSCam> {
  public:
   // return the error estimate as a 3-vector
-  void computeError() override;
-
-#ifdef SCAM_ANALYTIC_JACOBIANS
-  // jacobian
-  virtual void linearizeOplus();
-#endif
+  bool evaluate(bool withJacobians) override;
 };
 
 }  // namespace g2o

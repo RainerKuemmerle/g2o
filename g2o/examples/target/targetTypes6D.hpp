@@ -88,7 +88,7 @@ class TargetOdometry3DEdge
     return (to->id() - vi->id() == 1) ? 1.0 : -1.0;
   }
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexPositionVelocity3D* vi = vertexXnRaw<0>();
     const VertexPositionVelocity3D* vj = vertexXnRaw<1>();
 
@@ -101,6 +101,7 @@ class TargetOdometry3DEdge
       error_[k] =
           vi->estimate()[k] + dt_ * measurement_[k - 3] - vj->estimate()[k];
     }
+    return false;
   }
 
  private:
@@ -117,9 +118,10 @@ class GPSObservationEdgePositionVelocity3D
     setInformation(Eigen::Matrix3d::Identity() / (noiseSigma * noiseSigma));
   }
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexPositionVelocity3D* v = vertexXnRaw<0>();
     error_ = v->estimate().head<3>() - measurement_;
+    return false;
   }
 };
 

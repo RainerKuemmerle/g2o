@@ -52,7 +52,7 @@ class G2O_TYPES_SLAM2D_ADDONS_API EdgeSE2Segment2DPointLine
   [[nodiscard]] int pointNum() const { return pointNum_; }
   void setPointNum(int pn) { pointNum_ = pn; }
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

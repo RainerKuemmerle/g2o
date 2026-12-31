@@ -127,12 +127,13 @@ class EdgeTwoPosesPoint
     : public g2o::BaseFixedSizedEdge<2, double, g2o::VertexSE2, g2o::VertexSE2,
                                      g2o::VertexPointXY> {
  public:
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const g2o::Vector2 center =
         0.5 * (vertexXnRaw<0>()->estimate().translation() +
                vertexXnRaw<1>()->estimate().translation());
     error_ =
         vertexXnRaw<2>()->estimate() - center - g2o::Vector2(0.2, measurement_);
+    return false;
   }
 };
 

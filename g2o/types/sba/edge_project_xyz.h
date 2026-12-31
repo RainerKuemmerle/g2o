@@ -41,10 +41,9 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeSE3ProjectXYZ
     : public BaseBinaryEdge<2, Vector2, VertexPointXYZ, VertexSE3Expmap> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
   bool isDepthPositive();
 
-  void linearizeOplus() override;
   [[nodiscard]] Vector2 cam_project(const Vector3& trans_xyz) const;
 
   [[nodiscard]] std::vector<double> additionalValues() const override;

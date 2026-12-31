@@ -98,43 +98,22 @@ Vector2 VertexSim3Expmap::cam_map2(const Vector2& v) const {
   return res;
 }
 
-void EdgeSim3::computeError() {
+bool EdgeSim3::evaluate(bool withJacobians) {
   const VertexSim3Expmap* v1 = vertexXnRaw<0>();
   const VertexSim3Expmap* v2 = vertexXnRaw<1>();
 
   Sim3 C(measurement_);
   Sim3 err = C * v1->estimate() * v2->estimate().inverse();
   error_ = err.log();
-}
-
-double EdgeSim3::initialEstimatePossible(const OptimizableGraph::VertexSet&,
-                                         OptimizableGraph::Vertex*) {
-  return 1.;
-}
-void EdgeSim3::initialEstimate(const OptimizableGraph::VertexSet& from,
-                               OptimizableGraph::Vertex* /*to*/) {
-  auto v1 = vertexXn<0>();
-  auto v2 = vertexXn<1>();
-  if (from.count(v1) > 0)
-    v2->setEstimate(measurement() * v1->estimate());
-  else
-    v1->setEstimate(measurement().inverse() * v2->estimate());
-}
 
 #if G2O_SIM3_JACOBIAN
-void EdgeSim3::linearizeOplus() {
-  VertexSim3Expmap* v1 = vertexXnRaw<0>();
-  VertexSim3Expmap* v2 = vertexXnRaw<1>();
-  const Sim3 Si(v1->estimate());  // Siw
-  const Sim3 Sj(v2->estimate());
+  if (!withJacobians) return true;
 
   const Sim3& Sji = measurement_;
-
-  // error in Lie Algebra
-  const Eigen::Matrix<double, 7, 1> error = (Sji * Si * Sj.inverse()).log();
-  const Eigen::Vector3d phi = error.block<3, 1>(0, 0);  // rotation
-  const Eigen::Vector3d tau = error.block<3, 1>(3, 0);  // translation
-  const double s = error(6);                            // scale
+  // the error in Lie Algebra
+  const Eigen::Vector3d phi = error_.block<3, 1>(0, 0);  // rotation
+  const Eigen::Vector3d tau = error_.block<3, 1>(3, 0);  // translation
+  const double s = error_(6);                            // scale
 
   const Eigen::Matrix<double, 7, 7> I7 =
       Eigen::Matrix<double, 7, 7>::Identity();
@@ -168,26 +147,46 @@ void EdgeSim3::linearizeOplus() {
   jacobi_j.block<3, 1>(3, 6) = -tau;
 
   _jacobianOplusXj = -(I7 + 0.5 * jacobi_j);
-}
+  return true;
+#else
+  (void)withJacobians;
+  return false;
 #endif
+}
+
+double EdgeSim3::initialEstimatePossible(const OptimizableGraph::VertexSet&,
+                                         OptimizableGraph::Vertex*) {
+  return 1.;
+}
+void EdgeSim3::initialEstimate(const OptimizableGraph::VertexSet& from,
+                               OptimizableGraph::Vertex* /*to*/) {
+  auto v1 = vertexXn<0>();
+  auto v2 = vertexXn<1>();
+  if (from.count(v1) > 0)
+    v2->setEstimate(measurement() * v1->estimate());
+  else
+    v1->setEstimate(measurement().inverse() * v2->estimate());
+}
 
 /**Sim3ProjectXYZ*/
 
-void EdgeSim3ProjectXYZ::computeError() {
+bool EdgeSim3ProjectXYZ::evaluate(bool /*withJacobians*/) {
   const VertexSim3Expmap* v1 = vertexXnRaw<1>();
   const VertexPointXYZ* v2 = vertexXnRaw<0>();
 
   Vector2 obs(measurement_);
   error_ = obs - v1->cam_map1(project(v1->estimate().map(v2->estimate())));
+  return false;
 }
 
-void EdgeInverseSim3ProjectXYZ::computeError() {
+bool EdgeInverseSim3ProjectXYZ::evaluate(bool /*withJacobians*/) {
   const VertexSim3Expmap* v1 = vertexXnRaw<1>();
   const VertexPointXYZ* v2 = vertexXnRaw<0>();
 
   Vector2 obs(measurement_);
   error_ =
       obs - v1->cam_map2(project(v1->estimate().inverse().map(v2->estimate())));
+  return false;
 }
 
 //  void EdgeSim3ProjectXYZ::linearizeOplus()

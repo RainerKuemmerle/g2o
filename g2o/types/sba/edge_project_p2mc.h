@@ -43,12 +43,11 @@ class G2O_TYPES_SBA_API EdgeProjectP2MC
   EdgeProjectP2MC();
 
   //! return the error estimate as a 2-vector
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   /**
    * \brief Jacobian for monocular projection
    */
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

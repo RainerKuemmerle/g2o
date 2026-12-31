@@ -32,13 +32,14 @@
 
 namespace g2o {
 
-void EdgeSE3Calib::computeError() {
+bool EdgeSE3Calib::evaluate(bool /*withJacobians*/) {
   const VertexSE3* v1 = vertexXnRaw<0>();
   const VertexSE3* v2 = vertexXnRaw<1>();
   const VertexSE3* calib = vertexXnRaw<2>();
   error_ = g2o::internal::toVectorMQT(
       measurement_.inverse() * calib->estimate().inverse() *
       v1->estimate().inverse() * v2->estimate() * calib->estimate());
+  return false;
 }
 
 }  // namespace g2o

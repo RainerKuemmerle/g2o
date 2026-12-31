@@ -47,11 +47,12 @@ EdgeSE3Line3D::EdgeSE3Line3D() {
   color << 0.0, 0.5, 1.0;
 }
 
-void EdgeSE3Line3D::computeError() {
+bool EdgeSE3Line3D::evaluate(bool /*withJacobians*/) {
   const VertexLine3D* lineVertex = vertexXnRaw<1>();
   const Line3D& line = lineVertex->estimate();
   const Line3D localLine = cache_->w2n() * line;
   error_ = localLine.ominus(measurement_);
+  return false;
 }
 
 bool EdgeSE3Line3D::resolveCaches() {

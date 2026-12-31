@@ -41,13 +41,9 @@ class G2O_TYPES_SLAM3D_ADDONS_API EdgePlane
  public:
   EdgePlane();
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
-
-#if 0
-    virtual void linearizeOplus();
-#endif
 };
 
 }  // namespace g2o

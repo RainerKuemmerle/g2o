@@ -26,8 +26,4 @@
 
 #include "g2o/types/slam2d/edge_se2_xyprior.h"
 
-namespace g2o {
-
-void EdgeSE2XYPrior::linearizeOplus() { jacobianOplusXi_ << 1, 0, 0, 0, 1, 0; }
-
-}  // namespace g2o
+namespace g2o {}  // namespace g2o

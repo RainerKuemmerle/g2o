@@ -40,10 +40,15 @@ class G2O_TYPES_SLAM2D_API EdgePointXY
  public:
   EdgePointXY();
 
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     const VertexPointXY* v1 = vertexXnRaw<0>();
     const VertexPointXY* v2 = vertexXnRaw<1>();
     error_ = (v2->estimate() - v1->estimate()) - measurement_;
+    if (!withJacobians) return true;
+
+    jacobianOplusXi_ = -Matrix2::Identity();
+    jacobianOplusXj_ = Matrix2::Identity();
+    return true;
   }
 
   bool setMeasurementFromState() override {
@@ -57,7 +62,6 @@ class G2O_TYPES_SLAM2D_API EdgePointXY
                                  OptimizableGraph::Vertex*) override {
     return 0;
   }
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

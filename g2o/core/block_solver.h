@@ -758,6 +758,9 @@ bool BlockSolver<Traits>::computeMarginals(
 
 template <typename Traits>
 bool BlockSolver<Traits>::buildSystem() {
+  // the errors are evaluated along with the Jacobians below
+  optimizer_->performComputeErrorActions();
+
   // clear b vector
 #ifdef G2O_OPENMP
 #pragma omp parallel for default( \
@@ -790,6 +793,13 @@ bool BlockSolver<Traits>::buildSystem() {
     // Jacobians of the nodes' oplus (manifold) and the Hessian blocks
     e->linearizeAndConstructQuadraticForm(jacobianWorkspace);
 #ifndef NDEBUG
+    if (VectorX::ConstMapType(e->errorData(), e->dimension())
+            .array()
+            .isNaN()
+            .any()) {
+      G2O_WARN("buildSystem(): found NaN in error for edge {}",
+               static_cast<void*>(e.get()));
+    }
     // the workspace still holds the Jacobians, although they are released
     for (size_t i = 0; i < e->vertices().size(); ++i) {
       auto v = std::static_pointer_cast<const OptimizableGraph::Vertex>(

@@ -101,7 +101,7 @@ class G2O_CALIBRATION_ODOM_LASER_API EdgeSE2PureCalib
  public:
   EdgeSE2PureCalib() = default;
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 };
 
 }  // namespace g2o

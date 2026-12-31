@@ -84,7 +84,7 @@ SparseOptimizer::~SparseOptimizer() {
   G2OBatchStatistics::setGlobalStats(nullptr);
 }
 
-void SparseOptimizer::computeActiveErrors() {
+void SparseOptimizer::performComputeErrorActions() {
   // call the callbacks in case there is something registered
   HyperGraphActionSet& actions =
       graphActions_[static_cast<int>(ActionType::kAtComputeactiverror)];
@@ -92,6 +92,10 @@ void SparseOptimizer::computeActiveErrors() {
     HyperGraphAction::Parameters empty_params;
     for (const auto& action : actions) (*action)(*this, empty_params);
   }
+}
+
+void SparseOptimizer::computeActiveErrors() {
+  performComputeErrorActions();
 
 #ifdef G2O_OPENMP
 #pragma omp parallel for default(shared) if (activeEdges_.size() > 50)

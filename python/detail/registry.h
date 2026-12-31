@@ -36,7 +36,8 @@ class Registry {
                                       typename EdgeType::Measurement,
                                       typename EdgeType::VertexXiType>,
                         Trampoline>(mod_, name)
-          .def(py::init<>());
+          .def(py::init<>())
+          .def("evaluate", &evaluate<EdgeType>, "with_jacobians"_a);
     } else if constexpr (std::tuple_size_v<
                              typename EdgeType::VertexTypeTuple> == 2) {
       this->registerBinaryEdge<
@@ -48,7 +49,8 @@ class Registry {
                                        typename EdgeType::VertexXiType,
                                        typename EdgeType::VertexXjType>,
                         Trampoline>(mod_, name)
-          .def(py::init<>());
+          .def(py::init<>())
+          .def("evaluate", &evaluate<EdgeType>, "with_jacobians"_a);
     } else if constexpr (std::tuple_size_v<
                              typename EdgeType::VertexTypeTuple> == 3) {
       this->registerNEdge<EdgeType::kDimension, typename EdgeType::Measurement,
@@ -63,7 +65,8 @@ class Registry {
                                     typename EdgeType::template NthType<1>,
                                     typename EdgeType::template NthType<2>>,
                  Trampoline>(mod_, name)
-          .def(py::init<>());
+          .def(py::init<>())
+          .def("evaluate", &evaluate<EdgeType>, "with_jacobians"_a);
     } else {
       static_assert(
           std::tuple_size_v<typename EdgeType::VertexTypeTuple> < 0 ||
@@ -81,7 +84,8 @@ class Registry {
                       BaseVariableSizedEdge<EdgeType::kDimension,
                                             typename EdgeType::Measurement>,
                       Trampoline>(mod_, name)
-        .def(py::init<>());
+        .def(py::init<>())
+        .def("evaluate", &evaluate<EdgeType>, "with_jacobians"_a);
   }
 
   template <typename VertexType>
@@ -182,7 +186,7 @@ class Registry {
     py::class_<CLS, BaseEdge<D, E>>(private_mod_,
                                     base_fixed_size_edge_name.c_str())
         // abstract class type ..."
-        .def("linearize_oplus", &linearizeOplus<CLS>)
+        .def("compute_numeric_jacobians", &computeNumericJacobians<CLS>)
         .def("jacobian", &CLS::jacobian, "vertex_index"_a)  // int -> Matrix
         .def(
             "create_vertex",
@@ -219,7 +223,7 @@ class Registry {
 
     py::class_<CLS, BaseEdge<D, E>>(private_mod_,
                                     base_variable_edge_name.str().c_str())
-        .def("linearize_oplus", &linearizeOplus<CLS>)
+        .def("compute_numeric_jacobians", &computeNumericJacobians<CLS>)
         .def("jacobian", &CLS::jacobian, "vertex_index"_a)  // int -> Matrix
         .def(
             "set_jacobian",
@@ -293,16 +297,28 @@ class Registry {
   }
 
   /**
-   * Within linearize_oplus(), i.e., called by super(), write into the memory
-   * which is mapped. Otherwise compute into the workspace of the edge.
+   * The implementation of the edge in C++, e.g., called by super(). The
+   * Jacobians are written to the memory which is mapped, during the
+   * optimization, or to the workspace of the edge.
    */
   template <typename EdgeT>
-  static void linearizeOplus(EdgeT& edge) {
-    const auto* state = dynamic_cast<const PyEdgeState*>(&edge);
-    if (state && state->inLinearize)
-      edge.linearizeOplus();
+  static bool evaluate(EdgeT& edge, bool withJacobians) {
+    checkComplete(edge);
+    if (withJacobians && !edge.ensureJacobiansMapped())
+      throw py::value_error("Jacobians of the edge could not be mapped");
+    // a Python class derived from the edge must not be called again
+    if (dynamic_cast<PyEdgeState*>(&edge) == nullptr)
+      return edge.evaluate(withJacobians);
+    if constexpr (std::is_abstract_v<EdgeT>)
+      throw py::type_error("the base class does not implement evaluate()");
     else
-      computeJacobians(edge);
+      return edge.EdgeT::evaluate(withJacobians);
+  }
+
+  template <typename CLS>
+  static void computeNumericJacobians(CLS& edge) {
+    checkComplete(edge);
+    edge.computeNumericJacobians();
   }
 
   /**

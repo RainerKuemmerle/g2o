@@ -49,7 +49,7 @@ bool EdgeSE2PointXYOffset::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE2PointXYOffset::computeError() {
+bool EdgeSE2PointXYOffset::evaluate(bool withJacobians) {
   // from cam to point (track)
   // VertexSE2 *rob = static_cast<VertexSE2*>(vertices_[0]);
   VertexPointXY* point = vertexXnRaw<1>();
@@ -59,16 +59,15 @@ void EdgeSE2PointXYOffset::computeError() {
   // error, which is backwards from the normal observed - calculated
   // measurement_ is the measured projection
   error_ = perr - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeSE2PointXYOffset::linearizeOplus() {
-  VertexSE2* rob = vertexXnRaw<0>();
-  VertexPointXY* point = vertexXnRaw<1>();
+  const VertexSE2* rob = vertexXnRaw<0>();
   jacobianOplusXi_.block<2, 2>(0, 0) = -cache_->RpInverseRInverseMatrix();
   jacobianOplusXi_.block<2, 1>(0, 2) =
       cache_->RpInverseRInversePrimeMatrix() *
       (point->estimate() - rob->estimate().translation());
   jacobianOplusXj_ = cache_->RpInverseRInverseMatrix();
+  return true;
 }
 
 bool EdgeSE2PointXYOffset::setMeasurementFromState() {

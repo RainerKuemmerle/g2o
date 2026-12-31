@@ -62,7 +62,7 @@ struct EdgeCircleFit : public g2o::BaseEdge<1, double> {
     return true;
   }
 
-  // Magic macro: auto-implements computeError() and linearizeOplus()
+  // Magic macro: auto-implements evaluate()
   G2O_MAKE_AUTO_AD_FUNCTIONS
 };
 ```
@@ -148,7 +148,7 @@ struct MyEdge : public g2o::BaseEdge<ErrorDim, ErrorType> {
     return true;  // false if computation failed (rarely used)
   }
 
-  // Add magic macro to implement virtual methods
+  // Add magic macro to implement evaluate()
   G2O_MAKE_AUTO_AD_FUNCTIONS
 };
 ```
@@ -156,23 +156,21 @@ struct MyEdge : public g2o::BaseEdge<ErrorDim, ErrorType> {
 **What the macro expands to:**
 
 ```cpp
-#define G2O_MAKE_AUTO_AD_FUNCTIONS           \
-  void computeError() override {             \
-    g2o::AutoDifferentiation<                \
-      std::remove_reference_t<               \
-        decltype(*this)>>::computeError(this);\
-  }                                          \
-  void linearizeOplus() override {           \
-    g2o::AutoDifferentiation<                \
-      std::remove_reference_t<               \
-        decltype(*this)>>::linearize(this);  \
+#define G2O_MAKE_AUTO_AD_FUNCTIONS                                     \
+  bool evaluate(bool withJacobians) override {                         \
+    return g2o::AutoDifferentiation<                                   \
+        std::remove_reference_t<decltype(*this)>>::evaluate(this,      \
+                                                            withJacobians); \
   }
 ```
 
+Without Jacobians, `operator()` is called with `double`. With Jacobians, the error is a by-product of the differentiation, i.e., it is not computed twice. Since the arithmetic of `Jet` may order operations differently, the two values of the error can differ by rounding.
+
+`G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET` generates the same function for vertices whose estimate has to be read with `getEstimateData()`, see `EstimateAccessorGet`.
 
 ## Jacobians outside of an optimization
 
-`computeJacobians()` computes the Jacobians of a single edge into a workspace owned by the edge, read them with `jacobian(i)`. This works for automatic, numeric, and analytic Jacobians.
+`computeJacobians()` computes the Jacobians of a single edge into a workspace owned by the edge, read them with `jacobian(i)`. This works for automatic, numeric, and analytic Jacobians. `computeNumericJacobians()` always differentiates numerically, e.g., to check the Jacobians of an edge.
 
 ## Performance Optimization
 

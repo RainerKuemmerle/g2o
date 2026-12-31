@@ -150,16 +150,14 @@ class CustomVectorEdge(g2o.VariableVectorXEdge):
         self.resize(1)
         self.set_measurement(np.array([0.0]))
 
-    def compute_error(self):
+    def evaluate(self, with_jacobians):
         """Compute error as difference from measurement."""
         vertex = self.vertex(0)
         estimate = vertex.estimate()
         measurement = self.measurement()
         # Simple 1D error
         self.error = np.array([np.linalg.norm(estimate - measurement)])
-
-    def linearize_oplus(self):
-        """Numerical Jacobian (default behavior)."""
+        return False  # numerical Jacobian
 
 
 class TestCustomEdge:

@@ -41,8 +41,7 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeStereoSE3ProjectXYZOnlyPose
     : public BaseUnaryEdge<3, Vector3, VertexSE3Expmap> {
  public:
-  void computeError() override;
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
 
   bool isDepthPositive();
 

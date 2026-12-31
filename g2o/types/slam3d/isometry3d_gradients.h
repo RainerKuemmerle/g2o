@@ -93,15 +93,26 @@ inline void skewT(Eigen::MatrixBase<Derived>& Sx,
 
 /**
  * Derivative of the vector part of the quaternion of Re * dR with respect to
- * the vector part of the quaternion dq of dR: w I + [v]_x, with (w, v) being
- * the quaternion of Re as used by the error function, i.e., w >= 0.
+ * the vector part of the quaternion dq of dR: w I + [v]_x, with q = (w, v)
+ * being the quaternion of Re as used by the error function, i.e., w >= 0.
  */
-inline Matrix3 quaternionVectorJacobian(const Matrix3& Re) {
-  Quaternion q(Re);
-  normalize(q);
+inline Matrix3 quaternionVectorJacobian(const Quaternion& q) {
   Matrix3 J;
   J << q.w(), -q.z(), q.y(), q.z(), q.w(), -q.x(), -q.y(), q.x(), q.w();
   return J;
+}
+
+/**
+ * The error vector of the transformation E as given by toVectorMQT(), along
+ * with the derivative of its rotational part, see quaternionVectorJacobian().
+ */
+inline Matrix3 errorVectorAndRotationJacobian(Vector6& error,
+                                              const Isometry3& E) {
+  Quaternion q(extractRotation(E));
+  normalize(q);
+  error.head<3>() = E.translation();
+  error.tail<3>() = q.coeffs().head<3>();
+  return quaternionVectorJacobian(q);
 }
 
 //! R * [a]_x without evaluating the zeros of [a]_x
@@ -115,31 +126,34 @@ inline Matrix3 timesSkew(const Eigen::MatrixBase<Derived>& R,
   return result;
 }
 
+/**
+ * Error vector and Jacobians of an edge between two poses with offsets.
+ * Zinv is the inverse of the measurement.
+ */
 template <typename Derived>
-void computeEdgeSE3Gradient(Isometry3& E,
+void computeEdgeSE3Gradient(Vector6& error,
                             Eigen::MatrixBase<Derived> const& JiConstRef,
                             Eigen::MatrixBase<Derived> const& JjConstRef,
-                            const Isometry3& Z, const Isometry3& Xi,
-                            const Isometry3& Xj,
-                            const Isometry3& Pi /*=Isometry3()*/,
-                            const Isometry3& Pj /*=Isometry3()*/) {
+                            const Isometry3& Zinv, const Isometry3& Xi,
+                            const Isometry3& Xj, const Isometry3& Pi,
+                            const Isometry3& Pj) {
   auto& Ji = const_cast<Eigen::MatrixBase<Derived>&>(JiConstRef);
   auto& Jj = const_cast<Eigen::MatrixBase<Derived>&>(JjConstRef);
   Ji.derived().resize(6, 6);
   Jj.derived().resize(6, 6);
   // compute the error at the linearization point
-  const Isometry3 A = Z.inverse() * Pi.inverse();
+  const Isometry3 A = Zinv * Pi.inverse();
   const Isometry3 B = Xi.inverse() * Xj;
   const Isometry3& C = Pj;
 
   const Isometry3 AB = A * B;
   const Isometry3 BC = B * C;
-  E = AB * C;
+  const Isometry3 E = AB * C;
 
   Isometry3::ConstLinearPart Ra = extractRotation(A);
   Isometry3::ConstLinearPart Rc = extractRotation(C);
   Isometry3::ConstLinearPart Rab = extractRotation(AB);
-  const Matrix3 G = quaternionVectorJacobian(extractRotation(E));
+  const Matrix3 G = errorVectorAndRotationJacobian(error, E);
 
   Ji.setZero();
   Jj.setZero();
@@ -163,25 +177,29 @@ void computeEdgeSE3Gradient(Isometry3& E,
   Jj.template block<3, 3>(3, 3).noalias() = G * Rc.transpose();
 }
 
+/**
+ * Error vector and Jacobians of an edge between two poses. Zinv is the inverse
+ * of the measurement.
+ */
 template <typename Derived>
-void computeEdgeSE3Gradient(Isometry3& E,
+void computeEdgeSE3Gradient(Vector6& error,
                             Eigen::MatrixBase<Derived> const& JiConstRef,
                             Eigen::MatrixBase<Derived> const& JjConstRef,
-                            const Isometry3& Z, const Isometry3& Xi,
+                            const Isometry3& Zinv, const Isometry3& Xi,
                             const Isometry3& Xj) {
   auto& Ji = const_cast<Eigen::MatrixBase<Derived>&>(JiConstRef);
   auto& Jj = const_cast<Eigen::MatrixBase<Derived>&>(JjConstRef);
   Ji.derived().resize(6, 6);
   Jj.derived().resize(6, 6);
   // compute the error at the linearization point
-  const Isometry3 A = Z.inverse();
+  const Isometry3& A = Zinv;
   const Isometry3 B = Xi.inverse() * Xj;
 
-  E = A * B;
+  const Isometry3 E = A * B;
 
   Isometry3::ConstLinearPart Re = extractRotation(E);
   Isometry3::ConstLinearPart Ra = extractRotation(A);
-  const Matrix3 G = quaternionVectorJacobian(Re);
+  const Matrix3 G = errorVectorAndRotationJacobian(error, E);
 
   Ji.setZero();
   Jj.setZero();
@@ -204,21 +222,24 @@ void computeEdgeSE3Gradient(Isometry3& E,
   Jj.template block<3, 3>(3, 3) = G;
 }
 
+/**
+ * Error vector and Jacobian of a prior. Zinv is the inverse of the measurement.
+ */
 template <typename Derived>
-void computeEdgeSE3PriorGradient(Isometry3& E,
+void computeEdgeSE3PriorGradient(Vector6& error,
                                  const Eigen::MatrixBase<Derived>& JConstRef,
-                                 const Isometry3& Z, const Isometry3& X,
+                                 const Isometry3& Zinv, const Isometry3& X,
                                  const Isometry3& P = Isometry3::Identity()) {
   auto& J = const_cast<Eigen::MatrixBase<Derived>&>(JConstRef);
   J.derived().resize(6, 6);
   // compute the error at the linearization point
-  const Isometry3 A = Z.inverse() * X;
+  const Isometry3 A = Zinv * X;
   const Isometry3& B = P;
   Isometry3::ConstLinearPart Ra = extractRotation(A);
   Isometry3::ConstLinearPart Rb = extractRotation(B);
   Isometry3::ConstTranslationPart tb = B.translation();
-  E = A * B;
-  const Matrix3 G = quaternionVectorJacobian(extractRotation(E));
+  const Isometry3 E = A * B;
+  const Matrix3 G = errorVectorAndRotationJacobian(error, E);
 
   J.setZero();
 

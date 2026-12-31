@@ -41,9 +41,8 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeSE3ProjectXYZOnlyPose
     : public BaseUnaryEdge<2, Vector2, VertexSE3Expmap> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
   bool isDepthPositive();
-  void linearizeOplus() override;
 
   [[nodiscard]] Vector2 cam_project(const Vector3& trans_xyz) const;
 

@@ -49,8 +49,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXYOffset
  public:
   EdgeSE2PointXYOffset();
 
-  void computeError() override;
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

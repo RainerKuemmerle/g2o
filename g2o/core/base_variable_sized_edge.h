@@ -76,9 +76,9 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
   BaseVariableSizedEdge() : BaseEdge<D, E>() {}
 
   /**
-   * Map the Jacobians to the memory of the workspace and call
-   * linearizeOplus(). The mapping persists, the workspace has to outlive any
-   * access to the Jacobians.
+   * Map the Jacobians to the memory of the workspace and linearize, see
+   * OptimizableGraph::Edge::linearizeOplus(). The mapping persists, the
+   * workspace has to outlive any access to the Jacobians.
    */
   void linearizeOplus(JacobianWorkspace& jacobianWorkspace) final;
   void releaseJacobians() final;
@@ -93,13 +93,10 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
   bool ensureJacobiansMapped();
 
   /**
-   * Linearize the oplus operator in the vertex, and stores
-   * the result in temporary variable vector _jacobianOplus
-   *
-   * Overrides writing to the Jacobians directly have to be called via
-   * computeJacobians() or linearizeOplus(JacobianWorkspace&).
+   * Compute the Jacobians numerically, see
+   * BaseFixedSizedEdge::computeNumericJacobians().
    */
-  virtual void linearizeOplus();
+  void computeNumericJacobians();
 
   void resize(size_t size) override;
 
@@ -108,8 +105,6 @@ class BaseVariableSizedEdge : public BaseEdge<D, E> {
   void constructQuadraticForm() final;
 
   void mapHessianMemory(double* d, int i, int j, bool rowMajor) override;
-
-  using BaseEdge<D, E>::computeError;
 
   //! copy of the Jacobian of the i-th vertex, empty if not computed
   [[nodiscard]] MatrixX jacobian(int i) const { return jacobianOplus_.at(i); }
@@ -174,7 +169,7 @@ template <int D, typename E>
 void BaseVariableSizedEdge<D, E>::linearizeOplus(
     JacobianWorkspace& jacobianWorkspace) {
   mapJacobians(jacobianWorkspace);
-  linearizeOplus();
+  if (!this->evaluate(true)) computeNumericJacobians();
 }
 
 template <int D, typename E>
@@ -195,7 +190,7 @@ void BaseVariableSizedEdge<D, E>::linearizeAndConstructQuadraticForm(
   const internal::ScopeExit release(
       [this] { BaseVariableSizedEdge::releaseJacobians(); });
   mapJacobians(jacobianWorkspace);
-  linearizeOplus();
+  if (!this->evaluate(true)) computeNumericJacobians();
   BaseVariableSizedEdge::constructQuadraticForm();  // no virtual call
 }
 
@@ -222,12 +217,14 @@ bool BaseVariableSizedEdge<D, E>::ensureJacobiansMapped() {
 }
 
 template <int D, typename E>
-void BaseVariableSizedEdge<D, E>::linearizeOplus() {
+void BaseVariableSizedEdge<D, E>::computeNumericJacobians() {
   if (!ensureJacobiansMapped()) return;
   constexpr double kDelta = cst(1e-9);
   constexpr double kScalar = 1 / (2 * kDelta);
   ErrorVector errorBak;
-  ErrorVector errorBeforeNumeric = error_;
+  const ErrorVector errorBeforeNumeric = error_;
+  const internal::ScopeExit restoreError(
+      [this, &errorBeforeNumeric] { error_ = errorBeforeNumeric; });
 
   for (size_t i = 0; i < vertices_.size(); ++i) {
     // Xi - estimate the jacobian numerically
@@ -251,23 +248,26 @@ void BaseVariableSizedEdge<D, E>::linearizeOplus() {
     add_vi_buffer.fill(0.);
     VectorX::MapType add_vi(add_vi_buffer.data(), add_vi_buffer.size());
     for (int d = 0; d < vi_dim; ++d) {
-      vi->push();
-      add_vi[d] = kDelta;
-      vi->oplus(add_vi);
-      computeError();
-      errorBak = error_;
-      vi->pop();
-      vi->push();
-      add_vi[d] = -kDelta;
-      vi->oplus(add_vi);
-      computeError();
-      errorBak -= error_;
-      vi->pop();
+      {
+        vi->push();
+        const internal::ScopeExit restore([vi] { vi->pop(); });
+        add_vi[d] = kDelta;
+        vi->oplus(add_vi);
+        this->evaluate(false);
+        errorBak = error_;
+      }
+      {
+        vi->push();
+        const internal::ScopeExit restore([vi] { vi->pop(); });
+        add_vi[d] = -kDelta;
+        vi->oplus(add_vi);
+        this->evaluate(false);
+        errorBak -= error_;
+      }
       add_vi[d] = 0.0;
 
       jacobianOplus_[i].col(d) = kScalar * errorBak;
     }  // end dimension
-    error_ = errorBeforeNumeric;
   }
 }
 

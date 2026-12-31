@@ -226,13 +226,49 @@ class EdgePointOnCircle
 class EdgePointOnCircle
     : public g2o::BaseUnaryEdge<1, Eigen::Vector2d, VertexCircle> {
  public:
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexCircle* circle = vertexXnRaw<0>();
     error_[0] = (measurement_ - circle->estimate().head<2>()).norm() -
                 circle->estimate()(2);
+    return false;  // numeric Jacobians
   }
 };
 ```
+
+### Evaluating an edge
+
+An edge implements one function, `bool evaluate(bool withJacobians)`, which replaces `computeError()` and `linearizeOplus()`:
+
+- It always writes `error_` for the current estimates.
+- With `withJacobians`, it writes the Jacobians as well and returns `true`, or it returns `false` if the edge has no analytic Jacobians. They are then computed numerically. Returning `true` without writing the Jacobians is an error of the edge. Jacobians of fixed vertices may be skipped.
+- The return value is ignored without `withJacobians`.
+
+```cpp
+// before
+void computeError() override {
+  error_ = vertexXnRaw<1>()->estimate() - vertexXnRaw<0>()->estimate() - measurement_;
+}
+void linearizeOplus() override {
+  jacobianOplusXi_ = -g2o::Matrix2::Identity();
+  jacobianOplusXj_ = g2o::Matrix2::Identity();
+}
+
+// now
+bool evaluate(bool withJacobians) override {
+  error_ = vertexXnRaw<1>()->estimate() - vertexXnRaw<0>()->estimate() - measurement_;
+  if (!withJacobians) return true;
+
+  jacobianOplusXi_ = -g2o::Matrix2::Identity();
+  jacobianOplusXj_ = g2o::Matrix2::Identity();
+  return true;
+}
+```
+
+Compute terms which the error and the Jacobians share before writing the error. An edge without `linearizeOplus()` returns `false`. An edge using automatic differentiation keeps `G2O_MAKE_AUTO_AD_FUNCTIONS` or `G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET`, the macros generating only one of the two functions have been removed. A class deriving from an edge overrides `evaluate()` and may call the one of its base class.
+
+`computeError()` still exists and calls `evaluate(false)`, but it is not virtual. An old `void computeError() override` does not compile, without `override` the class is abstract since `evaluate()` is missing. An old `linearizeOplus()` without `override` compiles and is never called.
+
+In Python, implement `evaluate(self, with_jacobians) -> bool`. Defining `compute_error()` or `linearize_oplus()` raises a `TypeError`.
 
 ### Jacobians of an edge
 
@@ -243,11 +279,11 @@ edge->computeJacobians();
 const g2o::MatrixX jacobian = edge->jacobian(0);
 ```
 
-An analytic `linearizeOplus()` writes to the memory of a workspace, i.e., do not call it directly but use `computeJacobians()`.
+`evaluate(true)` writes to the memory of a workspace, i.e., do not call it directly but use `computeJacobians()`. `computeNumericJacobians()` computes them numerically, e.g., to check analytic ones, which replaces calling `linearizeOplus()` of the base class.
 
 ### Building the linear system
 
-The optimization makes one call per edge, `linearizeAndConstructQuadraticForm()`, which computes the Jacobians by `linearizeOplus()`, updates the Hessian and releases the Jacobians. Code which linearizes edges itself can call it instead of `linearizeOplus(workspace)` and `constructQuadraticForm()`.
+The optimization makes one call per edge, `linearizeAndConstructQuadraticForm()`, which computes the Jacobians by `evaluate(true)`, updates the Hessian and releases the Jacobians. Code which linearizes edges itself can call it instead of `linearizeOplus(workspace)` and `constructQuadraticForm()`.
 
 `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)`, `constructQuadraticForm()` and `releaseJacobians()` as `final`. To extend what happens for an edge, override `linearizeAndConstructQuadraticForm()` and call the implementation of the base class. Edges deriving directly from `OptimizableGraph::Edge` do not have to be changed.
 

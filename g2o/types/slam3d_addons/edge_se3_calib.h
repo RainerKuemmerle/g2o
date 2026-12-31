@@ -41,7 +41,7 @@ namespace g2o {
 class EdgeSE3Calib
     : public BaseFixedSizedEdge<6, Isometry3, VertexSE3, VertexSE3, VertexSE3> {
  public:
-  G2O_TYPES_SLAM3D_ADDONS_API void computeError() override;
+  bool evaluate(bool withJacobians) override;
 };
 
 }  // namespace g2o

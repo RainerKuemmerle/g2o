@@ -33,9 +33,20 @@
 
 namespace g2o {
 
-void EdgeSE3ProjectXYZOnlyPose::linearizeOplus() {
-  VertexSE3Expmap* vi = vertexXnRaw<0>();
-  Vector3 xyz_trans = vi->estimate().map(Xw);
+Vector2 EdgeSE3ProjectXYZOnlyPose::cam_project(const Vector3& trans_xyz) const {
+  Vector2 proj = project(trans_xyz);
+  Vector2 res;
+  res[0] = proj[0] * fx + cx;
+  res[1] = proj[1] * fy + cy;
+  return res;
+}
+
+bool EdgeSE3ProjectXYZOnlyPose::evaluate(bool withJacobians) {
+  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
+  const Vector3 xyz_trans = v1->estimate().map(Xw);
+  Vector2 obs(measurement_);
+  error_ = obs - cam_project(xyz_trans);
+  if (!withJacobians) return true;
 
   double x = xyz_trans[0];
   double y = xyz_trans[1];
@@ -55,20 +66,7 @@ void EdgeSE3ProjectXYZOnlyPose::linearizeOplus() {
   jacobianOplusXi_(1, 3) = 0;
   jacobianOplusXi_(1, 4) = -invz * fy;
   jacobianOplusXi_(1, 5) = y * invz_2 * fy;
-}
-
-Vector2 EdgeSE3ProjectXYZOnlyPose::cam_project(const Vector3& trans_xyz) const {
-  Vector2 proj = project(trans_xyz);
-  Vector2 res;
-  res[0] = proj[0] * fx + cx;
-  res[1] = proj[1] * fy + cy;
-  return res;
-}
-
-void EdgeSE3ProjectXYZOnlyPose::computeError() {
-  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
-  Vector2 obs(measurement_);
-  error_ = obs - cam_project(v1->estimate().map(Xw));
+  return true;
 }
 
 bool EdgeSE3ProjectXYZOnlyPose::isDepthPositive() {

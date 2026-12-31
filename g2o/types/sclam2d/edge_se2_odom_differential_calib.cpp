@@ -36,7 +36,7 @@
 
 namespace g2o {
 
-void EdgeSE2OdomDifferentialCalib::computeError() {
+bool EdgeSE2OdomDifferentialCalib::evaluate(bool /*withJacobians*/) {
   const VertexSE2* v1 = vertexXnRaw<0>();
   const VertexSE2* v2 = vertexXnRaw<1>();
   const VertexOdomDifferentialParams* params = vertexXnRaw<2>();
@@ -54,6 +54,7 @@ void EdgeSE2OdomDifferentialCalib::computeError() {
 
   SE2 delta = Ku_ij.inverse() * x1.inverse() * x2;
   error_ = delta.toVector();
+  return false;
 }
 
 #ifdef G2O_HAVE_OPENGL

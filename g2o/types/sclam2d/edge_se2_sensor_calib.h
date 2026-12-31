@@ -44,7 +44,7 @@ namespace g2o {
 class G2O_TYPES_SCLAM2D_API EdgeSE2SensorCalib
     : public BaseFixedSizedEdge<3, SE2, VertexSE2, VertexSE2, VertexSE2> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const SE2& m) override;
 

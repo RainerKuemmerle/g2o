@@ -116,12 +116,13 @@ class PriorEdge(g2opy.VariableVectorXEdge):
         self.resize(1)  # number of vertices
         self.set_information(np.eye(3))
 
-    def compute_error(self) -> None:
+    # writes the error and, if requested, the Jacobians. Return False to have
+    # the Jacobians computed numerically.
+    def evaluate(self, with_jacobians: bool) -> bool:
         self.error = self.vertex(0).estimate() - self.measurement()
-
-    # if not implemented, the Jacobian is computed numerically
-    def linearize_oplus(self) -> None:
-        self.set_jacobian(0, np.eye(3))
+        if with_jacobians:
+            self.set_jacobian(0, np.eye(3))
+        return True
 
 
 def main() -> None:
@@ -148,11 +149,17 @@ main()
 
 ### Jacobians
 
+An edge written in Python implements `evaluate(self, with_jacobians) -> bool`.
+It always sets `error`. With `with_jacobians`, it writes the Jacobians with
+`set_jacobian(i, matrix)` or by assigning to `jacobian_oplus_xi` and
+`jacobian_oplus_xj` and returns `True`, or it returns `False` to have them
+computed numerically. `compute_error()` calls `evaluate(False)`. A class derived
+from a type of g2o may call `super().evaluate(with_jacobians)`.
+
 `compute_jacobians()` computes the Jacobians of a single edge outside of an
-optimization, `linearize_oplus()` of an edge does the same. Read them with
-`jacobian(i)`, which is empty before and after an optimization. Within an own
-`linearize_oplus()` write them with `set_jacobian(i, matrix)` or by assigning to
-`jacobian_oplus_xi` and `jacobian_oplus_xj`. Reading these two attributes
+optimization, `compute_numeric_jacobians()` always does so numerically, e.g., to
+check the ones of an edge. Read them with `jacobian(i)`, which is empty before
+and after an optimization. Reading `jacobian_oplus_xi` and `jacobian_oplus_xj`
 returns a read-only copy.
 
 ```python

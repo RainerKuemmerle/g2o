@@ -74,9 +74,10 @@ class PolynomialSingleValueEdge
   }
 
   // Compute the measurement from the eigen polynomial module
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const PolynomialCoefficientVertex* vertex = vertexXnRaw<0>();
     error_[0] = measurement_ - Eigen::poly_eval(vertex->estimate(), x_);
+    return false;
   }
 
  private:

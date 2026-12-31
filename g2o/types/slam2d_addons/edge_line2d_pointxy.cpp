@@ -28,12 +28,13 @@
 
 namespace g2o {
 
-void EdgeLine2DPointXY::computeError() {
+bool EdgeLine2DPointXY::evaluate(bool /*withJacobians*/) {
   const VertexLine2D* l = vertexXnRaw<0>();
   const VertexPointXY* p = vertexXnRaw<1>();
   Vector2 n(std::cos(l->theta()), std::sin(l->theta()));
   double prediction = n.dot(p->estimate()) - l->rho();
   error_[0] = prediction - measurement_;
+  return false;
 }
 
 bool EdgeLine2DPointXY::setMeasurementFromState() {

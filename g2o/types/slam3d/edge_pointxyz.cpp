@@ -33,11 +33,4 @@ EdgePointXYZ::EdgePointXYZ() {
   error_.setZero();
 }
 
-#ifndef NUMERIC_JACOBIAN_THREE_D_TYPES
-void EdgePointXYZ::linearizeOplus() {
-  jacobianOplusXi_ = -Matrix3::Identity();
-  jacobianOplusXj_ = Matrix3::Identity();
-}
-#endif
-
 }  // namespace g2o

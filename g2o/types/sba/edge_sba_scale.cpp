@@ -55,11 +55,12 @@ void EdgeSBAScale::initialEstimate(const OptimizableGraph::VertexSet& from_,
   }
 }
 
-void EdgeSBAScale::computeError() {
+bool EdgeSBAScale::evaluate(bool /*withJacobians*/) {
   const VertexCam* v1 = vertexXnRaw<0>();
   const VertexCam* v2 = vertexXnRaw<1>();
   Vector3 dt = v2->estimate().translation() - v1->estimate().translation();
   error_[0] = measurement_ - dt.norm();
+  return false;
 }
 
 }  // namespace g2o

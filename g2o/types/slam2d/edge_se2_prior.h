@@ -43,17 +43,17 @@ class G2O_TYPES_SLAM2D_API EdgeSE2Prior
  public:
   EdgeSE2Prior() = default;
 
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     const VertexSE2* v1 = vertexXnRaw<0>();
     SE2 delta = inverseMeasurement_ * v1->estimate();
     error_ = delta.toVector();
-  }
+    if (!withJacobians) return true;
 
-  void linearizeOplus() override {
     jacobianOplusXi_.setZero();
     jacobianOplusXi_.block<2, 2>(0, 0) =
         inverseMeasurement_.rotation().toRotationMatrix();
     jacobianOplusXi_(2, 2) = 1.;
+    return true;
   }
 
   void setMeasurement(const SE2& m) override;

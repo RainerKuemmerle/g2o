@@ -41,7 +41,7 @@ class G2O_TUTORIAL_SLAM2D_API EdgeSE2
  public:
   EdgeSE2() = default;
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const SE2& m) override;
 

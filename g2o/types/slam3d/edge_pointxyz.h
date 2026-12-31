@@ -42,10 +42,20 @@ class G2O_TYPES_SLAM3D_API EdgePointXYZ
  public:
   EdgePointXYZ();
 
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     const VertexPointXYZ* v1 = vertexXnRaw<0>();
     const VertexPointXYZ* v2 = vertexXnRaw<1>();
     error_ = (v2->estimate() - v1->estimate()) - measurement_;
+#ifndef NUMERIC_JACOBIAN_THREE_D_TYPES
+    if (!withJacobians) return true;
+
+    jacobianOplusXi_ = -Matrix3::Identity();
+    jacobianOplusXj_ = Matrix3::Identity();
+    return true;
+#else
+    (void)withJacobians;
+    return false;
+#endif
   }
 
   bool setMeasurementFromState() override {
@@ -59,9 +69,6 @@ class G2O_TYPES_SLAM3D_API EdgePointXYZ
                                  OptimizableGraph::Vertex*) override {
     return 0;
   }
-#ifndef NUMERIC_JACOBIAN_THREE_D_TYPES
-  void linearizeOplus() override;
-#endif
 };
 
 }  // namespace g2o

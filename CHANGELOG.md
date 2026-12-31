@@ -21,7 +21,29 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - Edges whose vertices are all fixed are not active anymore. `activeChi2()` and the chi2 printed by the optimization do not include them, and `initializeOptimization()` returns `false` if no edge is left.
 - The optimization fails if an edge connects two or more marginalized vertices which are not fixed.
 - The optimization releases the Jacobians of an edge after using them, `jacobian(i)` of the edge is empty afterwards.
+- An edge implements `bool evaluate(bool withJacobians)` instead of `computeError()` and `linearizeOplus()`, see the [migration guide](doc/migration.md#evaluating-an-edge). It always writes `error_`, with `withJacobians` also the Jacobians, or returns `false` to have them computed numerically:
+
+  ```cpp
+  // before
+  void computeError() override { error_ = ...; }
+  void linearizeOplus() override { jacobianOplusXi_ = ...; }
+
+  // now
+  bool evaluate(bool withJacobians) override {
+    error_ = ...;
+    if (!withJacobians) return true;  // return false without analytic Jacobians
+    jacobianOplusXi_ = ...;
+    return true;
+  }
+  ```
+
+- `computeError()` of an edge is not virtual anymore, `linearizeOplus()` without arguments has been removed. `computeNumericJacobians()` computes numeric Jacobians. `linearizeOplus(JacobianWorkspace&)` computes the error as well.
+- The macros `G2O_MAKE_AUTO_AD_COMPUTEERROR` and `G2O_MAKE_AUTO_AD_LINEARIZEOPLUS`, their `_BY_GET` variants, `AutoDifferentiation::computeError()` and `AutoDifferentiation::linearize()` have been removed. `G2O_MAKE_AUTO_AD_FUNCTIONS` and `G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET` generate `evaluate()`.
+- g2opy: A custom edge implements `evaluate(self, with_jacobians) -> bool` instead of `compute_error()` and `linearize_oplus()`, defining those raises a `TypeError`. `linearize_oplus()` of the edges has been removed, use `compute_jacobians()` or `compute_numeric_jacobians()`.
 - `BaseFixedSizedEdge` and `BaseVariableSizedEdge` declare `linearizeOplus(JacobianWorkspace&)` and `constructQuadraticForm()` as `final`. Override `linearizeAndConstructQuadraticForm()` instead, which the optimization calls once per edge.
+- `Solver::buildSystem()` evaluates the errors of the active edges along with the Jacobians and has to run the compute error actions, see `SparseOptimizer::performComputeErrorActions()`. `linearizeAndConstructQuadraticForm()` of an edge does not need a preceding `computeError()`.
+- The batch statistics count the errors computed while building the system to `timeQuadraticForm` instead of `timeResiduals`.
+- `computeEdgeSE3Gradient()` and `computeEdgeSE3PriorGradient()` take the inverse of the measurement and return the error vector instead of the transformation.
 
 ### Added
 
@@ -41,6 +63,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 
 ### Changed
 
+- Errors and Jacobians are evaluated together, which the optimization algorithms use instead of computing all errors before linearizing. The common pose graph and bundle adjustment edges and edges using automatic differentiation share the terms of both.
 - Levenberg-Marquardt starts with a 100 times smaller damping, 1e-7 instead of 1e-5 times the largest entry on the diagonal of H. Use `setUserLambdaInit()` or the property `initialLambda` to choose it yourself.
 - Computing marginals is faster, in particular if only a few blocks are requested.
 - Building the linear system is faster for edges with a fixed number of vertices.
@@ -54,7 +77,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 ### Fixed
 
 - Marginals could be wrong for systems having more than 65536 rows.
-- `jacobian()`, `setJacobian()` and the numeric and automatic `linearizeOplus()` of an edge accessed invalid memory unless the edge was linearized with a workspace before.
+- `jacobian()`, `setJacobian()` and the numeric and automatic linearization of an edge accessed invalid memory unless the edge was linearized with a workspace before.
 - g2opy: Accessing the Jacobians of an edge could crash. `jacobian_oplus_xi` and `jacobian_oplus_xj` return a read-only copy.
 - g2opy: The type stubs were invalid, some methods could not be called due to unknown types, and return values which can be `None` were not marked.
 - Copying a `SparseBlockMatrix` freed its memory twice.

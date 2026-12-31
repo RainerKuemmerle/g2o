@@ -170,25 +170,17 @@ struct FixedSizeEdgeBasicTests : public ::testing::Test {
   /**
    * @brief Helper template to compute the Jacobian numerically and by the
    * implementation of the Edge class.
-   *
-   * @tparam Ints Index sequence over the EdgeType::kNrOfVertices
    */
-  template <std::size_t... Ints>
-  void compute(EdgeType& edge, std::index_sequence<Ints...> /*unused*/) {
+  void compute(EdgeType& edge) {
     // calling the analytic Jacobian but writing to the numeric workspace
-    edge.template BaseFixedSizedEdge<
-        EdgeType::kDimension, typename EdgeType::Measurement,
-        typename EdgeType::template VertexXnType<Ints>...>::
-        linearizeOplus(this->numeric_jacobian_workspace_);
+    edge.linearizeOplus(this->numeric_jacobian_workspace_);
     // copy result into analytic workspace
     this->jacobian_workspace_ = this->numeric_jacobian_workspace_;
     this->numeric_jacobian_workspace_.setZero();
 
     // compute the numeric Jacobian into the this->numeric_jacobian_workspace_
     // workspace as setup by the previous call
-    edge.template BaseFixedSizedEdge<
-        EdgeType::kDimension, typename EdgeType::Measurement,
-        typename EdgeType::template VertexXnType<Ints>...>::linearizeOplus();
+    edge.computeNumericJacobians();
   }
 
   g2o::JacobianWorkspace jacobian_workspace_;
@@ -246,8 +238,7 @@ TYPED_TEST_P(FixedSizeEdgeBasicTests, SaveAndLoad) {
 TYPED_TEST_P(FixedSizeEdgeBasicTests, Jacobian) {
   using EdgeType = typename std::tuple_element<0, TypeParam>::type;
 
-  this->compute(*(this->edge_),
-                std::make_index_sequence<EdgeType::kNrOfVertices>());
+  this->compute(*(this->edge_));
 
   // compare the two Jacobians
   for (std::size_t i = 0; i < this->edge_->vertices().size(); ++i) {

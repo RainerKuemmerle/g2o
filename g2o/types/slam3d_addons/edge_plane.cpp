@@ -33,11 +33,12 @@ EdgePlane::EdgePlane() {
   error_.setZero();
 }
 
-void EdgePlane::computeError() {
+bool EdgePlane::evaluate(bool /*withJacobians*/) {
   auto* v1 = vertexXnRaw<0>();
   auto* v2 = vertexXnRaw<1>();
   error_ =
       (v2->estimate().toVector() - v1->estimate().toVector()) - measurement_;
+  return false;
 }
 
 bool EdgePlane::setMeasurementFromState() {
@@ -47,13 +48,5 @@ bool EdgePlane::setMeasurementFromState() {
 
   return true;
 }
-
-#if 0
-void EdgePlane::linearizeOplus()
-{
-    _jacobianOplusXi=-Matrix3::Identity();
-    _jacobianOplusXj= Matrix3::Identity();
-}
-#endif
 
 }  // namespace g2o

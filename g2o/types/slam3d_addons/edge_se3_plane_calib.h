@@ -50,7 +50,7 @@ class G2O_TYPES_SLAM3D_ADDONS_API EdgeSE3PlaneSensorCalib
   EdgeSE3PlaneSensorCalib();
   Vector3 color;
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const auto* v1 = static_cast<const VertexSE3*>(vertexRaw(0));
     const auto* planeVertex = static_cast<const VertexPlane*>(vertexRaw(1));
     const auto* offset = static_cast<const VertexSE3*>(vertexRaw(2));
@@ -59,6 +59,8 @@ class G2O_TYPES_SLAM3D_ADDONS_API EdgeSE3PlaneSensorCalib
     Isometry3 w2n = (v1->estimate() * offset->estimate()).inverse();
     Plane3D localPlane = w2n * plane;
     error_ = localPlane.ominus(measurement_);
+
+    return false;
   }
 };
 

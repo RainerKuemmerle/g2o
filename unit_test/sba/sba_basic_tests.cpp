@@ -114,10 +114,7 @@ void evaluateJacobianWithStep(EdgeType& edge,
   analytic_workspace.updateSize(edge);
   analytic_workspace.allocate();
 
-  edge.template BaseBinaryEdge<
-      EdgeType::kDimension, typename EdgeType::Measurement,
-      typename EdgeType::VertexXiType,
-      typename EdgeType::VertexXjType>::linearizeOplus(analytic_workspace);
+  edge.linearizeOplus(analytic_workspace);
 
   fillNumericJacobian<0>(edge, numeric_workspace, step);
   fillNumericJacobian<1>(edge, numeric_workspace, step);
@@ -286,7 +283,7 @@ TEST(SBA, EdgeSE3ExpmapHalfTurn) {
   g2o::JacobianWorkspace workspace;
   workspace.updateSize(e);
   workspace.allocate();
-  e.BaseBinaryEdge::linearizeOplus(workspace);
+  e.linearizeOplus(workspace);
   EXPECT_TRUE(e.jacobian(0).allFinite());
   EXPECT_TRUE(e.jacobian(1).allFinite());
 }
@@ -437,18 +434,18 @@ g2o::Vector3 pointInFront() {
   return g2o::Vector3::Random() + g2o::Vector3(0., 0., 4.);
 }
 
-//! compare the Jacobians of an edge with the numeric ones of its base class
-template <typename Base, typename EdgeType>
+//! compare the Jacobians of an edge with the numeric ones
+template <typename EdgeType>
 void compareWithNumericJacobians(EdgeType& e) {
   g2o::JacobianWorkspace workspace;
   workspace.updateSize(e);
   workspace.allocate();
   std::vector<g2o::MatrixX> analytic;
   analytic.reserve(e.vertices().size());
-  e.Base::linearizeOplus(workspace);
+  e.linearizeOplus(workspace);
   for (std::size_t i = 0; i < e.vertices().size(); ++i)
     analytic.emplace_back(e.jacobian(i));
-  e.Base::linearizeOplus();
+  e.computeNumericJacobians();
   for (std::size_t i = 0; i < e.vertices().size(); ++i)
     EXPECT_TRUE(analytic[i].isApprox(e.jacobian(i), 1e-5))
         << "vertex " << i << "\nanalytic\n"
@@ -479,8 +476,7 @@ TEST(SBA, EdgeProjectXYZ2UVJacobian) {
     point->setEstimate(pointInFront());
     pose->setEstimate(poseCloseToIdentity());
     e->setMeasurement(g2o::Vector2::Random());
-    compareWithNumericJacobians<g2o::BaseBinaryEdge<
-        2, g2o::Vector2, g2o::VertexPointXYZ, g2o::VertexSE3Expmap>>(*e);
+    compareWithNumericJacobians(*e);
   }
 }
 
@@ -513,9 +509,6 @@ TEST(SBA, EdgeProjectPSI2UVJacobian) {
     pose->setEstimate(poseCloseToIdentity());
     anchor->setEstimate(poseCloseToIdentity());
     e->setMeasurement(g2o::Vector2::Random());
-    compareWithNumericJacobians<
-        g2o::BaseFixedSizedEdge<2, g2o::Vector2, g2o::VertexPointXYZ,
-                                g2o::VertexSE3Expmap, g2o::VertexSE3Expmap>>(
-        *e);
+    compareWithNumericJacobians(*e);
   }
 }

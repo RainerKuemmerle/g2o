@@ -42,7 +42,7 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeSBACam
     : public BaseBinaryEdge<6, SE3Quat, VertexCam, VertexCam> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const SE3Quat& meas) override;
 

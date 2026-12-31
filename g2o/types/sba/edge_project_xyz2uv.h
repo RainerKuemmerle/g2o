@@ -43,8 +43,7 @@ class G2O_TYPES_SBA_API EdgeProjectXYZ2UV
     : public BaseBinaryEdge<2, Vector2, VertexPointXYZ, VertexSE3Expmap> {
  public:
   EdgeProjectXYZ2UV();
-  void computeError() override;
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
 
   std::shared_ptr<CameraParameters> _cam;  // TODO(goki): make protected member?
 };

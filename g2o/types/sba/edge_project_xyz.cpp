@@ -28,31 +28,23 @@
 
 #include "Eigen/Core"
 
+#include "g2o/core/eigen_types.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
 #include "g2o/types/slam3d/se3_ops.h"
 #include "g2o/types/slam3d/se3quat.h"
+#include "g2o/types/slam3d/vertex_pointxyz.h"
 
 namespace g2o {
 
-void EdgeSE3ProjectXYZ::computeError() {
+bool EdgeSE3ProjectXYZ::evaluate(bool withJacobians) {
   const VertexSE3Expmap* v1 = vertexXnRaw<1>();
   const VertexPointXYZ* v2 = vertexXnRaw<0>();
+  const Vector3 xyz_trans = v1->estimate().map(v2->estimate());
   Vector2 obs(measurement_);
-  error_ = obs - cam_project(v1->estimate().map(v2->estimate()));
-}
+  error_ = obs - cam_project(xyz_trans);
+  if (!withJacobians) return true;
 
-bool EdgeSE3ProjectXYZ::isDepthPositive() {
-  const VertexSE3Expmap* v1 = vertexXnRaw<1>();
-  const VertexPointXYZ* v2 = vertexXnRaw<0>();
-  return (v1->estimate().map(v2->estimate()))(2) > 0.0;
-}
-
-void EdgeSE3ProjectXYZ::linearizeOplus() {
-  VertexSE3Expmap* vj = vertexXnRaw<1>();
-  SE3Quat T(vj->estimate());
-  VertexPointXYZ* vi = vertexXnRaw<0>();
-  Vector3 xyz = vi->estimate();
-  Vector3 xyz_trans = T.map(xyz);
+  const SE3Quat& T = v1->estimate();
 
   double x = xyz_trans[0];
   double y = xyz_trans[1];
@@ -71,7 +63,7 @@ void EdgeSE3ProjectXYZ::linearizeOplus() {
   jacobianOplusXi_ = -1. / z * tmp * T.rotation().toRotationMatrix();
 
   jacobianOplusXj_(0, 0) = x * y / z_2 * fx;
-  jacobianOplusXj_(0, 1) = -(1 + (x * x / z_2)) * fx;
+  jacobianOplusXj_(0, 1) = -(1 + x * x / z_2) * fx;
   jacobianOplusXj_(0, 2) = y / z * fx;
   jacobianOplusXj_(0, 3) = -1. / z * fx;
   jacobianOplusXj_(0, 4) = 0;
@@ -83,6 +75,13 @@ void EdgeSE3ProjectXYZ::linearizeOplus() {
   jacobianOplusXj_(1, 3) = 0;
   jacobianOplusXj_(1, 4) = -1. / z * fy;
   jacobianOplusXj_(1, 5) = y / z_2 * fy;
+  return true;
+}
+
+bool EdgeSE3ProjectXYZ::isDepthPositive() {
+  const VertexSE3Expmap* v1 = vertexXnRaw<1>();
+  const VertexPointXYZ* v2 = vertexXnRaw<0>();
+  return v1->estimate().map(v2->estimate())(2) > 0.0;
 }
 
 Vector2 EdgeSE3ProjectXYZ::cam_project(const Vector3& trans_xyz) const {

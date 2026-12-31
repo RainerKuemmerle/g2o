@@ -405,10 +405,11 @@ class EdgePointTwoPoses
                                      g2o::VertexSE3Expmap,
                                      g2o::VertexSE3Expmap> {
  public:
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const g2o::Vector3 local = vertexXn<1>()->estimate().map(
         vertexXn<2>()->estimate().map(vertexXn<0>()->estimate()));
     error_ = local - measurement_;
+    return false;
   }
 };
 }  // namespace

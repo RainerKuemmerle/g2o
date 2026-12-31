@@ -26,7 +26,14 @@
 
 #include "g2o/types/sba/edge_project_stereo_xyz.h"
 
+#include <vector>
+
+#include "Eigen/Core"
+
+#include "g2o/core/eigen_types.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
+#include "g2o/types/slam3d/se3quat.h"
+#include "g2o/types/slam3d/vertex_pointxyz.h"
 
 namespace g2o {
 
@@ -40,12 +47,30 @@ Vector3 EdgeStereoSE3ProjectXYZ::cam_project(const Vector3& trans_xyz,
   return res;
 }
 
-void EdgeStereoSE3ProjectXYZ::linearizeOplus() {
-  VertexSE3Expmap* vj = vertexXnRaw<1>();
-  SE3Quat T(vj->estimate());
-  VertexPointXYZ* vi = vertexXnRaw<0>();
-  Vector3 xyz = vi->estimate();
-  Vector3 xyz_trans = T.map(xyz);
+std::vector<double> EdgeStereoSE3ProjectXYZ::additionalValues() const {
+  return {fx, fy, cx, cy, bf};
+}
+
+bool EdgeStereoSE3ProjectXYZ::setAdditionalValues(
+    const std::vector<double>& values) {
+  if (values.size() != 5) return false;
+  fx = values[0];
+  fy = values[1];
+  cx = values[2];
+  cy = values[3];
+  bf = values[4];
+  return true;
+}
+
+bool EdgeStereoSE3ProjectXYZ::evaluate(bool withJacobians) {
+  const VertexSE3Expmap* v1 = vertexXnRaw<1>();
+  const VertexPointXYZ* v2 = vertexXnRaw<0>();
+  const Vector3 xyz_trans = v1->estimate().map(v2->estimate());
+  Vector3 obs(measurement_);
+  error_ = obs - cam_project(xyz_trans, bf);
+  if (!withJacobians) return true;
+
+  const SE3Quat& T = v1->estimate();
 
   const Matrix3 R = T.rotation().toRotationMatrix();
 
@@ -86,20 +111,6 @@ void EdgeStereoSE3ProjectXYZ::linearizeOplus() {
   jacobianOplusXj_(2, 3) = jacobianOplusXj_(0, 3);
   jacobianOplusXj_(2, 4) = 0;
   jacobianOplusXj_(2, 5) = jacobianOplusXj_(0, 5) - bf / z_2;
-}
-
-std::vector<double> EdgeStereoSE3ProjectXYZ::additionalValues() const {
-  return {fx, fy, cx, cy, bf};
-}
-
-bool EdgeStereoSE3ProjectXYZ::setAdditionalValues(
-    const std::vector<double>& values) {
-  if (values.size() != 5) return false;
-  fx = values[0];
-  fy = values[1];
-  cx = values[2];
-  cy = values[3];
-  bf = values[4];
   return true;
 }
 

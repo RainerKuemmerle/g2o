@@ -53,14 +53,12 @@ class G2O_TYPES_SLAM3D_API EdgeSE3
  public:
   EdgeSE3();
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const Isometry3& m) override {
     measurement_ = m;
     inverseMeasurement_ = m.inverse();
   }
-
-  void linearizeOplus() override;
 
   bool setMeasurementFromState() override;
 

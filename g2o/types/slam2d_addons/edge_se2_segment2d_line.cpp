@@ -32,10 +32,11 @@
 
 namespace g2o {
 
-void EdgeSE2Segment2DLine::computeError() {
+bool EdgeSE2Segment2DLine::evaluate(bool /*withJacobians*/) {
   const Vector2 prediction_vec = prediction();
   error_ = prediction_vec - measurement_;
   error_[0] = normalize_theta(error_[0]);
+  return false;
 }
 
 bool EdgeSE2Segment2DLine::setMeasurementFromState() {

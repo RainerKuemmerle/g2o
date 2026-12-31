@@ -28,7 +28,7 @@
 
 namespace g2o {
 
-void EdgeSE2PureCalib::computeError() {
+bool EdgeSE2PureCalib::evaluate(bool /*withJacobians*/) {
   const VertexSE2* laserOffset = vertexXnRaw<0>();
   const VertexOdomDifferentialParams* odomParams = vertexXnRaw<1>();
 
@@ -47,6 +47,7 @@ void EdgeSE2PureCalib::computeError() {
                                 laserOffset->estimate().inverse();
   SE2 delta = Ku_ij.inverse() * laserMotionInRobotFrame;
   error_ = delta.toVector();
+  return false;
 }
 
 }  // namespace g2o

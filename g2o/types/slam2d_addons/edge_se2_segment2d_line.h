@@ -46,7 +46,7 @@ class G2O_TYPES_SLAM2D_ADDONS_API EdgeSE2Segment2DLine
   void setTheta(double t) { measurement_[0] = t; }
   void setRho(double r) { measurement_[1] = r; }
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

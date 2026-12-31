@@ -70,9 +70,7 @@ TEST(Slam2D, EdgeSE2JacobianAccess) {
   v2->setEstimate(randomSE2());
   e.setMeasurement(randomSE2());
 
-  e.BaseBinaryEdge<EdgeSE2::kDimension, EdgeSE2::Measurement,
-                   EdgeSE2::VertexXiType,
-                   EdgeSE2::VertexXjType>::linearizeOplus(jacobianWorkspace);
+  e.linearizeOplus(jacobianWorkspace);
 
   const MatrixX j0 = e.jacobianOplusXn<0>();
   const MatrixX j1 = e.jacobianOplusXn<1>();

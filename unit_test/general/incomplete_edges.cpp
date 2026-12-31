@@ -106,7 +106,10 @@ class IncompleteEdge : public ::testing::Test {
 
 class MultiEdge : public g2o::BaseVariableSizedEdge<1, double> {
  public:
-  void computeError() override { error_.setZero(); }
+  bool evaluate(bool /*withJacobians*/) override {
+    error_.setZero();
+    return false;
+  }
 };
 }  // namespace
 

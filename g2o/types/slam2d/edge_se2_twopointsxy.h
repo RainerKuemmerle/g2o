@@ -39,7 +39,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2TwoPointsXY
     : public BaseFixedSizedEdge<4, Vector4, VertexSE2, VertexPointXY,
                                 VertexPointXY> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

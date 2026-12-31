@@ -154,6 +154,18 @@ void declareOptimizableGraph(py::module_& m) {
            &CLS::Edge::minimalMeasurementDimension)
       .def("construct_quadratic_form", &CLS::Edge::constructQuadraticForm)
       .def("compute_error", &CLS::Edge::computeError)
+      .def(
+          "evaluate",
+          [](CLS::Edge& e, bool withJacobians) {
+            if (withJacobians) {
+              detail::computeJacobians(e);
+              return true;
+            }
+            detail::checkComplete(e);
+            e.computeError();
+            return true;
+          },
+          "with_jacobians"_a)
       .def("compute_jacobians", &detail::computeJacobians,
            "Compute the Jacobians outside of an optimization into a workspace "
            "owned by the edge")

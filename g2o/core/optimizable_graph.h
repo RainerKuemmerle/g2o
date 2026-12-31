@@ -436,8 +436,25 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     // indicates if all vertices are fixed
     [[nodiscard]] virtual bool allVerticesFixed() const;
 
-    // computes the error of the edge and stores it in an internal structure
-    virtual void computeError() = 0;
+    /**
+     * Evaluate the edge at the current estimates, the one function an edge
+     * implements.
+     *
+     * Always writes the error to error_. With withJacobians, it writes the
+     * Jacobians as well, which have been mapped to memory by the caller, and
+     * returns true. It returns false if the edge has no analytic Jacobians, the
+     * caller then computes them numerically. Returning true without having
+     * written the Jacobians is an error of the edge. Jacobians of fixed
+     * vertices may be skipped. The return value is ignored for
+     * withJacobians == false.
+     *
+     * Call linearizeOplus(JacobianWorkspace&) or computeJacobians() to obtain
+     * Jacobians, do not call evaluate(true) on an edge without mapping them.
+     */
+    virtual bool evaluate(bool withJacobians) = 0;
+
+    //! evaluate the error of the edge only, see evaluate()
+    void computeError() { evaluate(false); }
 
     //! sets the measurement from an array of double
     //! @returns true on success
@@ -536,17 +553,20 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
 
     /**
      * Linearizes the constraint in the edge in the manifold space, and store
-     * the result in the given workspace
+     * the result in the given workspace. Calls evaluate() and computes the
+     * Jacobians numerically if the edge has no analytic ones. Afterwards, the
+     * error belongs to the current estimates.
      */
     virtual void linearizeOplus(JacobianWorkspace& jacobianWorkspace) = 0;
 
     /**
-     * Linearize the edge in the given workspace, add its contribution to the
-     * quadratic form and release the Jacobians, also on exceptions. The
-     * optimization calls this once per edge. The default calls
-     * linearizeOplus(JacobianWorkspace&), constructQuadraticForm() and
-     * releaseJacobians(). BaseFixedSizedEdge and BaseVariableSizedEdge need
-     * only one further virtual call, linearizeOplus().
+     * Evaluate the error of the edge, linearize it in the given workspace, add
+     * its contribution to the quadratic form and release the Jacobians, also on
+     * exceptions. Afterwards, the error belongs to the current estimates, a
+     * preceding computeError() is not needed. The optimization calls this once
+     * per edge. The default calls linearizeOplus(JacobianWorkspace&),
+     * constructQuadraticForm() and releaseJacobians(). BaseFixedSizedEdge and
+     * BaseVariableSizedEdge need only one further virtual call, evaluate().
      * As for constructQuadraticForm(), the Hessian blocks have to be valid: do
      * not call this for an edge mapped by a solver which has been destroyed or
      * has rebuilt the structure without mapping the edge again.

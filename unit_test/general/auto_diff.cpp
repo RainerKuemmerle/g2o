@@ -51,9 +51,6 @@ class Edge3ADTester
     : public g2o::BaseFixedSizedEdge<2, g2o::Vector2, VertexFlatSE2,
                                      VertexFlatSE2, g2o::VertexPointXY> {
  public:
-  using g2o::BaseFixedSizedEdge<2, g2o::Vector2, VertexFlatSE2, VertexFlatSE2,
-                                g2o::VertexPointXY>::linearizeOplus;
-
   //! apply the SE2 pose on a point
   template <typename T>
   void project(const T* pose, const T* point, T* result) const {
@@ -103,10 +100,7 @@ class EdgeSE2AD : public g2o::EdgeSE2 {
     return true;
   }
 
-  using g2o::BaseBinaryEdge<3, g2o::SE2, g2o::VertexSE2,
-                            g2o::VertexSE2>::linearizeOplus;
-  // G2O_MAKE_AUTO_AD_LINEARIZEOPLUS_BY_GET
-  G2O_MAKE_AUTO_AD_LINEARIZEOPLUS
+  G2O_MAKE_AUTO_AD_FUNCTIONS
 
  protected:
   template <typename T>
@@ -249,12 +243,7 @@ TEST_F(AutoDifferentiationEdgeSE2, AdComputesSomething) {
 }
 
 TEST_F(AutoDifferentiationEdgeSE2, AdComputesCorrect) {
-  // ugly syntax to call the Jacobian into a workspace
-  testEdge_
-      .g2o::BaseBinaryEdge<3, g2o::SE2, g2o::VertexSE2,
-                           g2o::VertexSE2>::linearizeOplus(jacobianWorkspace_);
-  // here no ugly call needed because we use the base class one directly, see
-  // above
+  testEdge_.linearizeOplus(jacobianWorkspace_);
   testEdgeAd_.linearizeOplus(jacobianWorkspaceAd_);
 
   ASSERT_TRUE(

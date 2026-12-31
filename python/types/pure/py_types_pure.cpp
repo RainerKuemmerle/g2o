@@ -53,21 +53,6 @@ class VariableVectorXEdge
   VariableVectorXEdge() { resize(0); }
 };
 
-class PyVariableVectorXEdge : public VariableVectorXEdge {
- public:
-  NB_TRAMPOLINE(VariableVectorXEdge, 2);
-  PyVariableVectorXEdge() = default;
-
-  // Trampoline for compute_error
-  void computeError() override {
-    NB_OVERRIDE_PURE_NAME("compute_error", computeError, );
-  }
-
-  void linearizeOplus() override {
-    NB_OVERRIDE_NAME("linearize_oplus", linearizeOplus, );
-  }
-};
-
 }  // namespace
 
 void declareTypesPure(detail::Registry& registry) {
@@ -83,8 +68,7 @@ void declareTypesPure(detail::Registry& registry) {
            &VectorXVertex::oplus_impl)  // -> void, to be implemented in python
       ;
 
-  registry.registerVariableEdge<VariableVectorXEdge, PyVariableVectorXEdge>(
-      "VariableVectorXEdge");
+  registry.registerVariableEdge<VariableVectorXEdge>("VariableVectorXEdge");
 }
 
 }  // namespace g2o

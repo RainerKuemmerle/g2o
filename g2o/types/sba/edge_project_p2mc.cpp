@@ -35,7 +35,7 @@ namespace g2o {
 // point to camera projection, monocular
 EdgeProjectP2MC::EdgeProjectP2MC() { information().setIdentity(); }
 
-void EdgeProjectP2MC::computeError() {
+bool EdgeProjectP2MC::evaluate(bool withJacobians) {
   // from <Point> to <Cam>
   const VertexPointXYZ* point = vertexXnRaw<0>();
   const VertexCam* cam = vertexXnRaw<1>();
@@ -50,22 +50,15 @@ void EdgeProjectP2MC::computeError() {
   // error, which is backwards from the normal observed - calculated
   // measurement_ is the measured projection
   error_ = perr - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeProjectP2MC::linearizeOplus() {
-  VertexCam* vc = vertexXnRaw<1>();
-  const SBACam& cam = vc->estimate();
-
-  VertexPointXYZ* vp = vertexXnRaw<0>();
-  Vector4 pt;
+  const SBACam& camEstimate = cam->estimate();
   Vector4 trans;
-  pt.head<3>() = vp->estimate();
-  pt(3) = 1.0;
-  trans.head<3>() = cam.translation();
+  trans.head<3>() = camEstimate.translation();
   trans(3) = 1.0;
 
   // first get the world point in camera coords
-  Vector3 pc = cam.w2n * pt;
+  Vector3 pc = camEstimate.w2n * ppt;
 
   // Jacobians wrt camera parameters
   // set d(quat-x) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
@@ -78,49 +71,50 @@ void EdgeProjectP2MC::linearizeOplus() {
     abort();
   }
 
-  double ipz2fx = ipz2 * cam.Kcam(0, 0);  // Fx
-  double ipz2fy = ipz2 * cam.Kcam(1, 1);  // Fy
+  double ipz2fx = ipz2 * camEstimate.Kcam(0, 0);  // Fx
+  double ipz2fy = ipz2 * camEstimate.Kcam(1, 1);  // Fy
 
   // check for local vars
   Vector3 pwt =
-      (pt - trans)
+      (ppt - trans)
           .head<3>();  // transform translations, use differential rotation
 
   // dx
-  Vector3 dp = cam.dRdx * pwt;  // dR'/dq * [pw - t]
+  Vector3 dp = camEstimate.dRdx * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 3) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 3) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   // dy
-  dp = cam.dRdy * pwt;  // dR'/dq * [pw - t]
+  dp = camEstimate.dRdy * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 4) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 4) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   // dz
-  dp = cam.dRdz * pwt;  // dR'/dq * [pw - t]
+  dp = camEstimate.dRdz * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 5) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 5) = (pz * dp(1) - py * dp(2)) * ipz2fy;
 
   // set d(t) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
-  dp = -cam.w2n.col(0);  // dpc / dx
+  dp = -camEstimate.w2n.col(0);  // dpc / dx
   jacobianOplusXj_(0, 0) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 0) = (pz * dp(1) - py * dp(2)) * ipz2fy;
-  dp = -cam.w2n.col(1);  // dpc / dy
+  dp = -camEstimate.w2n.col(1);  // dpc / dy
   jacobianOplusXj_(0, 1) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 1) = (pz * dp(1) - py * dp(2)) * ipz2fy;
-  dp = -cam.w2n.col(2);  // dpc / dz
+  dp = -camEstimate.w2n.col(2);  // dpc / dz
   jacobianOplusXj_(0, 2) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 2) = (pz * dp(1) - py * dp(2)) * ipz2fy;
 
   // Jacobians wrt point parameters
   // set d(t) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
-  dp = cam.w2n.col(0);  // dpc / dx
+  dp = camEstimate.w2n.col(0);  // dpc / dx
   jacobianOplusXi_(0, 0) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 0) = (pz * dp(1) - py * dp(2)) * ipz2fy;
-  dp = cam.w2n.col(1);  // dpc / dy
+  dp = camEstimate.w2n.col(1);  // dpc / dy
   jacobianOplusXi_(0, 1) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 1) = (pz * dp(1) - py * dp(2)) * ipz2fy;
-  dp = cam.w2n.col(2);  // dpc / dz
+  dp = camEstimate.w2n.col(2);  // dpc / dz
   jacobianOplusXi_(0, 2) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 2) = (pz * dp(1) - py * dp(2)) * ipz2fy;
+  return true;
 }
 
 }  // namespace g2o

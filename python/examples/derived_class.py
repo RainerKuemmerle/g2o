@@ -6,13 +6,15 @@ class MyEdgeSE2(g2o.EdgeSE2):
     def __init__(self):
         super().__init__()
 
-    def compute_error(self):
-        super().compute_error()
+    def evaluate(self, with_jacobians: bool) -> bool:
+        analytic = super().evaluate(with_jacobians)
         print(f"Compute Error {self.error}")
-
-    def linearize_oplus(self):
-        super().linearize_oplus()
-        print(f"Linearize:\nxi\n{self.jacobian_oplus_xi}\nxj\n{self.jacobian_oplus_xj}")
+        if with_jacobians:
+            print(
+                f"Linearize:\nxi\n{self.jacobian_oplus_xi}\n"
+                f"xj\n{self.jacobian_oplus_xj}"
+            )
+        return analytic
 
 
 optimizer = g2o.SparseOptimizer()

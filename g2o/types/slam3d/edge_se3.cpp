@@ -44,12 +44,18 @@ namespace g2o {
 
 EdgeSE3::EdgeSE3() { information().setIdentity(); }
 
-void EdgeSE3::computeError() {
-  VertexSE3* from = vertexXnRaw<0>();
-  VertexSE3* to = vertexXnRaw<1>();
-  Isometry3 delta =
-      inverseMeasurement_ * from->estimate().inverse() * to->estimate();
-  error_ = internal::toVectorMQT(delta);
+bool EdgeSE3::evaluate(bool withJacobians) {
+  const Isometry3& Xi = vertexXnRaw<0>()->estimate();
+  const Isometry3& Xj = vertexXnRaw<1>()->estimate();
+  if (!withJacobians) {
+    // the same order of the products as in computeEdgeSE3Gradient()
+    const Isometry3 delta = inverseMeasurement_ * (Xi.inverse() * Xj);
+    error_ = internal::toVectorMQT(delta);
+    return true;
+  }
+  internal::computeEdgeSE3Gradient(error_, jacobianOplusXi_, jacobianOplusXj_,
+                                   inverseMeasurement_, Xi, Xj);
+  return true;
 }
 
 bool EdgeSE3::setMeasurementFromState() {
@@ -58,17 +64,6 @@ bool EdgeSE3::setMeasurementFromState() {
   Isometry3 delta = from->estimate().inverse() * to->estimate();
   setMeasurement(delta);
   return true;
-}
-
-void EdgeSE3::linearizeOplus() {
-  VertexSE3* from = vertexXnRaw<0>();
-  VertexSE3* to = vertexXnRaw<1>();
-  Isometry3 E;
-  const Isometry3& Xi = from->estimate();
-  const Isometry3& Xj = to->estimate();
-  const Isometry3& Z = measurement_;
-  internal::computeEdgeSE3Gradient(E, jacobianOplusXi_, jacobianOplusXj_, Z, Xi,
-                                   Xj);
 }
 
 void EdgeSE3::initialEstimate(const OptimizableGraph::VertexSet& from_,

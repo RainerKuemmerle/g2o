@@ -52,10 +52,11 @@ bool EdgeSE2Offset::resolveCaches() {
   return (cacheFrom_ && cacheTo_);
 }
 
-void EdgeSE2Offset::computeError() {
+bool EdgeSE2Offset::evaluate(bool /*withJacobians*/) {
   SE2 delta = inverseMeasurement_ * cacheFrom_->w2n() * cacheTo_->n2w();
   error_.head<2>() = delta.translation();
   error_(2) = delta.rotation().angle();
+  return false;
 }
 
 bool EdgeSE2Offset::setMeasurementFromState() {

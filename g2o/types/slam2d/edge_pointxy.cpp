@@ -35,9 +35,4 @@ EdgePointXY::EdgePointXY()
   error_.setZero();
 }
 
-void EdgePointXY::linearizeOplus() {
-  jacobianOplusXi_ = -Matrix2::Identity();
-  jacobianOplusXj_ = Matrix2::Identity();
-}
-
 }  // namespace g2o

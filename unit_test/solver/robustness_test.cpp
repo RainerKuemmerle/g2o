@@ -82,10 +82,11 @@ using LinearSolvers = ::testing::Types<
 //! error becomes NaN if the second vertex moves further than 0.5 in x
 class EdgeNanFarAway : public g2o::EdgeSE2 {
  public:
-  void computeError() override {
-    g2o::EdgeSE2::computeError();
+  bool evaluate(bool withJacobians) override {
+    const bool result = g2o::EdgeSE2::evaluate(withJacobians);
     if (vertexXnRaw<1>()->estimate().translation().x() > 0.5)
       error_[0] = std::numeric_limits<double>::quiet_NaN();
+    return result;
   }
 };
 

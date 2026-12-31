@@ -59,7 +59,7 @@ bool EdgeSE3PointXYZ::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE3PointXYZ::computeError() {
+bool EdgeSE3PointXYZ::evaluate(bool withJacobians) {
   // from cam to point (track)
   // VertexSE3 *cam = static_cast<VertexSE3*>(vertices_[0]);
   VertexPointXYZ* point = vertexXnRaw<1>();
@@ -70,13 +70,10 @@ void EdgeSE3PointXYZ::computeError() {
   // measurement_ is the measured projection
   error_ = perr - measurement_;
   //    std::cout << error_ << std::endl << std::endl;
-}
+  if (!withJacobians) return true;
 
-void EdgeSE3PointXYZ::linearizeOplus() {
   // VertexSE3 *cam = static_cast<VertexSE3 *>(vertices_[0]);
-  VertexPointXYZ* vp = vertexXnRaw<1>();
-
-  Vector3 Zcam = cache_->w2l() * vp->estimate();
+  Vector3 Zcam = cache_->w2l() * point->estimate();
 
   using JacType = Eigen::Matrix<double, 3, 9>;
 
@@ -102,6 +99,7 @@ void EdgeSE3PointXYZ::linearizeOplus() {
 
   jacobianOplusXi_ = Jhom.block<3, 6>(0, 0);
   jacobianOplusXj_ = Jhom.block<3, 3>(0, 6);
+  return true;
 }
 
 bool EdgeSE3PointXYZ::setMeasurementFromState() {

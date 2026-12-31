@@ -28,13 +28,17 @@
 
 #include "Eigen/Core"
 
+#include "g2o/core/eigen_types.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
 
 namespace g2o {
 
-void EdgeStereoSE3ProjectXYZOnlyPose::linearizeOplus() {
-  VertexSE3Expmap* vi = vertexXnRaw<0>();
-  Vector3 xyz_trans = vi->estimate().map(Xw);
+bool EdgeStereoSE3ProjectXYZOnlyPose::evaluate(bool withJacobians) {
+  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
+  const Vector3 xyz_trans = v1->estimate().map(Xw);
+  Vector3 obs(measurement_);
+  error_ = obs - cam_project(xyz_trans);
+  if (!withJacobians) return true;
 
   double x = xyz_trans[0];
   double y = xyz_trans[1];
@@ -61,12 +65,7 @@ void EdgeStereoSE3ProjectXYZOnlyPose::linearizeOplus() {
   jacobianOplusXi_(2, 3) = jacobianOplusXi_(0, 3);
   jacobianOplusXi_(2, 4) = 0;
   jacobianOplusXi_(2, 5) = jacobianOplusXi_(0, 5) - bf * invz_2;
-}
-
-void EdgeStereoSE3ProjectXYZOnlyPose::computeError() {
-  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
-  Vector3 obs(measurement_);
-  error_ = obs - cam_project(v1->estimate().map(Xw));
+  return true;
 }
 
 bool EdgeStereoSE3ProjectXYZOnlyPose::isDepthPositive() {

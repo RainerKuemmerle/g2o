@@ -31,7 +31,7 @@
 
 namespace g2o {
 
-void EdgeSE2Line2D::computeError() {
+bool EdgeSE2Line2D::evaluate(bool /*withJacobians*/) {
   const VertexSE2* v1 = vertexXnRaw<0>();
   const VertexLine2D* l2 = vertexXnRaw<1>();
   Vector2 prediction = TypeTraits<Line2D>::toVector(l2->estimate());
@@ -42,6 +42,7 @@ void EdgeSE2Line2D::computeError() {
   prediction[1] += n.dot(iT.translation());
   error_ = prediction - TypeTraits<Line2D>::toVector(measurement_);
   error_[0] = normalize_theta(error_[0]);
+  return false;
 }
 
 bool EdgeSE2Line2D::setMeasurementFromState() {

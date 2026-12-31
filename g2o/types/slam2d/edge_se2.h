@@ -50,19 +50,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2
  public:
   EdgeSE2() = default;
 
-  void computeError() override {
-    const VertexSE2* v1 = vertexXnRaw<0>();
-    const VertexSE2* v2 = vertexXnRaw<1>();
-    // inverseMeasurement_ * v1^-1 * v2 evaluated with a single sin/cos pair
-    const SE2& x1 = v1->estimate();
-    const SE2& x2 = v2->estimate();
-    const double thetaM = inverseMeasurement_.rotation().angle();
-    const Rotation2D rotation(thetaM - x1.rotation().angle());
-    error_.head<2>() = inverseMeasurement_.translation() +
-                       rotation * (x2.translation() - x1.translation());
-    error_(2) =
-        normalize_theta(thetaM + x2.rotation().angle() - x1.rotation().angle());
-  }
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const SE2& m) override {
     measurement_ = m;
@@ -82,7 +70,6 @@ class G2O_TYPES_SLAM2D_API EdgeSE2
   }
   void initialEstimate(const OptimizableGraph::VertexSet& from,
                        OptimizableGraph::Vertex* to) override;
-  void linearizeOplus() override;
 
  protected:
   SE2 inverseMeasurement_;
