@@ -55,7 +55,7 @@ bool SparseOptimizerTerminateAction::operator()(const HyperGraph& graph,
   const auto* params =
       static_cast<HyperGraphAction::ParametersIteration*>(&parameters);
 
-  const_cast<SparseOptimizer*>(optimizer)->computeActiveErrors();
+  const_cast<SparseOptimizer*>(optimizer)->computeActiveErrorsIfOutdated();
   if (params->iteration < 0) {
     // let the optimizer run for at least one iteration
     // Hence, we reset the stop flag

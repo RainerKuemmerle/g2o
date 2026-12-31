@@ -36,6 +36,7 @@
 #include <numeric>
 #include <optional>
 #include <string_view>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -54,6 +55,7 @@
 #include "g2o/core/optimization_algorithm.h"
 #include "g2o/core/robust_kernel.h"  // IWYU pragma: keep
 #include "g2o/core/sparse_block_matrix.h"
+#include "g2o/core/sparse_optimizer_terminate_action.h"
 #include "g2o/stuff/logger.h"
 #include "g2o/stuff/macros.h"
 #include "g2o/stuff/timeutil.h"
@@ -104,6 +106,7 @@ void SparseOptimizer::computeActiveErrors() {
     OptimizableGraph::Edge* e = _activeEdge.get();
     e->computeError();
   }
+  activeErrorsUpToDate_ = true;
 
 #ifndef NDEBUG
   for (auto& activeEdge : activeEdges_) {
@@ -115,6 +118,24 @@ void SparseOptimizer::computeActiveErrors() {
     }
   }
 #endif
+}
+
+void SparseOptimizer::computeActiveErrorsIfOutdated() {
+  // outside of optimize() the estimates may have been changed at any time
+  if (!optimizing_ || !activeErrorsUpToDate_) computeActiveErrors();
+}
+
+void SparseOptimizer::postIteration(int iter) {
+  HyperGraphActionSet& actions = graphActions_[static_cast<int>(
+      OptimizableGraph::ActionType::kAtPostiteration)];
+  HyperGraphAction::ParametersIteration params(iter);
+  for (const auto& action : actions) {
+    (*action)(*this, params);
+    // a derived class of the terminate action may change the estimates
+    const HyperGraphAction& a = *action;
+    if (typeid(a) != typeid(SparseOptimizerTerminateAction))
+      activeErrorsUpToDate_ = false;
+  }
 }
 
 double SparseOptimizer::activeChi2() const {
@@ -325,6 +346,7 @@ bool SparseOptimizer::initializeOptimization(HyperGraph::VertexSet& vset,
     G2O_ERROR("Error while allocating memory for the Jacobians");
     return false;
   }
+  activeErrorsUpToDate_ = false;
   clearIndexMapping();
   auto vertex_id_edge_lookup = createVertexEdgeLookup();
   activeVertices_.clear();
@@ -393,6 +415,7 @@ bool SparseOptimizer::initializeOptimization(HyperGraph::EdgeSet& eset) {
     G2O_ERROR("Error while allocating memory for the Jacobians");
     return false;
   }
+  activeErrorsUpToDate_ = false;
   clearIndexMapping();
   activeVertices_.clear();
   activeEdges_.clear();
@@ -430,6 +453,7 @@ void SparseOptimizer::computeInitialGuess() {
 
 void SparseOptimizer::computeInitialGuess(
     EstimatePropagatorCostBase& propagator) {
+  activeErrorsUpToDate_ = false;
   OptimizableGraph::VertexSet emptySet;
   std::unordered_set<Vertex*> backupVertices;
   auto vertex_id_edge_lookup = createVertexEdgeLookup();
@@ -501,6 +525,9 @@ int SparseOptimizer::optimize(int iterations, bool online) {
   }
 
   internalStopFlag_ = false;  // a former request does not affect this run
+  const internal::ScopeExit restoreOptimizing(
+      [this, previous = optimizing_] { optimizing_ = previous; });
+  optimizing_ = true;
   int cjIterations = 0;
   double cumTime = 0;
   bool ok = true;
@@ -535,13 +562,13 @@ int SparseOptimizer::optimize(int iterations, bool online) {
     }
 
     double ts = get_monotonic_time();
+    activeErrorsUpToDate_ = false;
     result = algorithm_->solve(i, online);
     ok = (result == OptimizationAlgorithm::kOk);
+    if (!algorithm_->tracksActiveErrors()) activeErrorsUpToDate_ = false;
 
-    bool errorComputed = false;
     if (computeBatchStatistics_ && currentStatistics) {
-      computeActiveErrors();
-      errorComputed = true;
+      computeActiveErrorsIfOutdated();
       currentStatistics->chi2 = activeRobustChi2();
       currentStatistics->timeIteration = get_monotonic_time() - ts;
     }
@@ -549,7 +576,7 @@ int SparseOptimizer::optimize(int iterations, bool online) {
     if (verbose()) {
       double dts = get_monotonic_time() - ts;
       cumTime += dts;
-      if (!errorComputed) computeActiveErrors();
+      computeActiveErrorsIfOutdated();
       std::cerr << "iteration= " << i
                 << "\t chi2= " << FIXED(activeRobustChi2())
                 << "\t time= " << dts << "\t cumTime= " << cumTime
@@ -567,6 +594,7 @@ int SparseOptimizer::optimize(int iterations, bool online) {
 }
 
 void SparseOptimizer::update(double* update) {
+  activeErrorsUpToDate_ = false;
   // update the graph by calling oplus on the vertices
   VectorX::MapType updateMap(nullptr, 42);
   for (auto* v : ivMap_) {
@@ -602,6 +630,7 @@ void sortAppended(Container& container, size_t numSorted, Compare compare) {
 
 bool SparseOptimizer::updateInitialization(HyperGraph::VertexSet& vset,
                                            HyperGraph::EdgeSet& eset) {
+  activeErrorsUpToDate_ = false;
   const size_t numVertices = activeVertices_.size();
   const size_t numEdges = activeEdges_.size();
   HyperGraph::VertexContainer newVertices;
@@ -660,6 +689,7 @@ void SparseOptimizer::sortVectorContainers() {
 }
 
 void SparseOptimizer::clear() {
+  activeErrorsUpToDate_ = false;
   ivMap_.clear();
   activeVertices_.clear();
   activeEdges_.clear();
@@ -689,6 +719,7 @@ void SparseOptimizer::push(SparseOptimizer::VertexContainer& vlist) {
 }
 
 void SparseOptimizer::pop(SparseOptimizer::VertexContainer& vlist) {
+  activeErrorsUpToDate_ = false;
   for (auto& it : vlist) it->pop();
 }
 
@@ -697,6 +728,7 @@ void SparseOptimizer::push(HyperGraph::VertexSet& vlist) {
 }
 
 void SparseOptimizer::pop(HyperGraph::VertexSet& vlist) {
+  activeErrorsUpToDate_ = false;
   OptimizableGraph::pop(vlist);
 }
 
@@ -770,6 +802,7 @@ void SparseOptimizer::setForceStop(bool stop) {
 
 bool SparseOptimizer::removeVertex(
     const std::shared_ptr<HyperGraph::Vertex>& v) {
+  activeErrorsUpToDate_ = false;
   auto* vv = static_cast<OptimizableGraph::Vertex*>(v.get());
   if (vv->hessianIndex() >= 0) {
     clearIndexMapping();
@@ -779,6 +812,7 @@ bool SparseOptimizer::removeVertex(
 }
 
 size_t SparseOptimizer::removeVertices(const HyperGraph::VertexSet& vertices) {
+  activeErrorsUpToDate_ = false;
   for (const auto& v : vertices) {
     if (!v || vertex(v->id()) != v) continue;
     if (static_cast<OptimizableGraph::Vertex*>(v.get())->hessianIndex() < 0)
