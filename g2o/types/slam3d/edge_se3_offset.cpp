@@ -56,31 +56,25 @@ bool EdgeSE3Offset::resolveCaches() {
   return (cacheFrom_ && cacheTo_);
 }
 
-void EdgeSE3Offset::computeError() {
-  Isometry3 delta = inverseMeasurement_ * cacheFrom_->w2n() * cacheTo_->n2w();
+bool EdgeSE3Offset::evaluate(bool withJacobians) {
+  const Isometry3 delta =
+      inverseMeasurement_ * cacheFrom_->w2n() * cacheTo_->n2w();
   error_ = internal::toVectorMQT(delta);
+  if (!withJacobians) return true;
+
+  // computed with another order of the products, keep the error from above
+  Vector6 unused;
+  internal::computeEdgeSE3Gradient(
+      unused, jacobianOplusXi_, jacobianOplusXj_, inverseMeasurement_,
+      vertexXnRaw<0>()->estimate(), vertexXnRaw<1>()->estimate(),
+      cacheFrom_->offsetParam()->param(), cacheTo_->offsetParam()->param());
+  return true;
 }
 
 bool EdgeSE3Offset::setMeasurementFromState() {
   Isometry3 delta = cacheFrom_->w2n() * cacheTo_->n2w();
   setMeasurement(delta);
   return true;
-}
-
-void EdgeSE3Offset::linearizeOplus() {
-  // BaseBinaryEdge<6, Isometry3, VertexSE3, VertexSE3>::linearizeOplus();
-  // return;
-
-  VertexSE3* from = vertexXnRaw<0>();
-  VertexSE3* to = vertexXnRaw<1>();
-  Isometry3 E;
-  const Isometry3& Xi = from->estimate();
-  const Isometry3& Xj = to->estimate();
-  const Isometry3& Pi = cacheFrom_->offsetParam()->param();
-  const Isometry3& Pj = cacheTo_->offsetParam()->param();
-  const Isometry3& Z = measurement_;
-  internal::computeEdgeSE3Gradient(E, jacobianOplusXi_, jacobianOplusXj_, Z, Xi,
-                                   Xj, Pi, Pj);
 }
 
 void EdgeSE3Offset::initialEstimate(const OptimizableGraph::VertexSet& from_,

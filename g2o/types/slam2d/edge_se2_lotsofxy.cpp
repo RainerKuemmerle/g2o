@@ -38,7 +38,7 @@ namespace g2o {
 
 EdgeSE2LotsOfXY::EdgeSE2LotsOfXY() { resize(0); }
 
-void EdgeSE2LotsOfXY::computeError() {
+bool EdgeSE2LotsOfXY::evaluate(bool withJacobians) {
   auto* pose = static_cast<VertexSE2*>(vertexRaw(0));
 
   int observed_points = measurement_.size() / 2;
@@ -50,13 +50,11 @@ void EdgeSE2LotsOfXY::computeError() {
     error_[index] = m[0] - measurement_[index];
     error_[index + 1] = m[1] - measurement_[index + 1];
   }
-}
+  if (!withJacobians) return true;
 
-void EdgeSE2LotsOfXY::linearizeOplus() {
-  const auto* vi = static_cast<const VertexSE2*>(vertexRaw(0));
-  const double& x1 = vi->estimate().translation()[0];
-  const double& y1 = vi->estimate().translation()[1];
-  const double& th1 = vi->estimate().rotation().angle();
+  const double& x1 = pose->estimate().translation()[0];
+  const double& y1 = pose->estimate().translation()[1];
+  const double& th1 = pose->estimate().rotation().angle();
 
   double ct = std::cos(th1);
   double st = std::sin(th1);
@@ -92,6 +90,7 @@ void EdgeSE2LotsOfXY::linearizeOplus() {
     jacobianOplus_[i] = Jj;
   }
   jacobianOplus_[0] = Ji;
+  return true;
 }
 
 void EdgeSE2LotsOfXY::initialEstimate(const OptimizableGraph::VertexSet& fixed,

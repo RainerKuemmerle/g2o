@@ -32,9 +32,10 @@ class GPSObservationPosition3DEdge
  public:
   GPSObservationPosition3DEdge() = default;
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexPosition3D* v = vertexXnRaw<0>();
     error_ = v->estimate() - measurement_;
+    return false;
   }
 };
 

@@ -45,7 +45,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXYCalib
     : public BaseFixedSizedEdge<2, Vector2, VertexSE2, VertexPointXY,
                                 VertexSE2> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
   double initialEstimatePossible(const OptimizableGraph::VertexSet& from,
                                  OptimizableGraph::Vertex* to) override;
   void initialEstimate(const OptimizableGraph::VertexSet& from,

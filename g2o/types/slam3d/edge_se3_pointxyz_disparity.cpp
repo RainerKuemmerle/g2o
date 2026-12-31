@@ -60,7 +60,7 @@ bool EdgeSE3PointXYZDisparity::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE3PointXYZDisparity::computeError() {
+bool EdgeSE3PointXYZDisparity::evaluate(bool withJacobians) {
   // VertexSE3 *cam = static_cast<VertexSE3*>(vertices_[0]);
   VertexPointXYZ* point = vertexXnRaw<1>();
   const Vector3& pt = point->estimate();
@@ -74,17 +74,12 @@ void EdgeSE3PointXYZDisparity::computeError() {
   // error, which is backwards from the normal observed - calculated
   // measurement_ is the measured projection
   error_ = perr - measurement_;
-}
 
 #ifdef EDGE_PROJECT_DISPARITY_ANALYTIC_JACOBIAN
+  if (!withJacobians) return true;
 
-void EdgeSE3PointXYZDisparity::linearizeOplus() {
   // VertexSE3 *cam = static_cast<VertexSE3 *>(vertices_[0]);
-  VertexPointXYZ* vp = vertexXnRaw<1>();
-
-  const Vector3& pt = vp->estimate();
-
-  Vector3 Zcam = cache_->w2l() * vp->estimate();
+  Vector3 Zcam = cache_->w2l() * pt;
 
   using JacType = Eigen::Matrix<double, 3, 9>;
   JacType Jprime = JacType::Zero();
@@ -108,19 +103,20 @@ void EdgeSE3PointXYZDisparity::linearizeOplus() {
   // vcache->params->Kcam_inverseOffsetR  * J;
   Jprime = cache_->camParams()->param().KcamInverseOffsetR() * Jprime;
   JacType Jhom;
-  Vector3 Zprime = cache_->w2i() * pt;
 
-  Jhom.block<2, 9>(0, 0) = 1 / (Zprime(2) * Zprime(2)) *
-                           (Jprime.block<2, 9>(0, 0) * Zprime(2) -
-                            Zprime.head<2>() * Jprime.block<1, 9>(2, 0));
-  Jhom.block<1, 9>(2, 0) =
-      -1 / (Zprime(2) * Zprime(2)) * Jprime.block<1, 9>(2, 0);
+  Jhom.block<2, 9>(0, 0) = 1 / (p(2) * p(2)) *
+                           (Jprime.block<2, 9>(0, 0) * p(2) -
+                            p.head<2>() * Jprime.block<1, 9>(2, 0));
+  Jhom.block<1, 9>(2, 0) = -1 / (p(2) * p(2)) * Jprime.block<1, 9>(2, 0);
 
   jacobianOplusXi_ = Jhom.block<3, 6>(0, 0);
   jacobianOplusXj_ = Jhom.block<3, 3>(0, 6);
-}
-
+  return true;
+#else
+  (void)withJacobians;
+  return false;
 #endif
+}
 
 bool EdgeSE3PointXYZDisparity::setMeasurementFromState() {
   // VertexSE3 *cam = static_cast< VertexSE3*>(vertices_[0]);

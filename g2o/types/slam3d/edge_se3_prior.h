@@ -54,10 +54,7 @@ class G2O_TYPES_SLAM3D_API EdgeSE3Prior
   EdgeSE3Prior();
 
   // return the error estimate as a 3-vector
-  void computeError() override;
-
-  // jacobian
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const Isometry3& m) override {
     measurement_ = m;

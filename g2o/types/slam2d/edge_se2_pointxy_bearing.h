@@ -49,12 +49,28 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXYBearing
     : public BaseBinaryEdge<1, double, VertexSE2, VertexPointXY> {
  public:
   EdgeSE2PointXYBearing() = default;
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     const VertexSE2* v1 = vertexXnRaw<0>();
     const VertexPointXY* l2 = vertexXnRaw<1>();
     Vector2 delta = (v1->estimate().inverse() * l2->estimate());
     double angle = std::atan2(delta[1], delta[0]);
     error_[0] = normalize_theta(measurement_ - angle);
+    if (!withJacobians) return true;
+
+    const double& x1 = v1->estimate().translation()[0];
+    const double& y1 = v1->estimate().translation()[1];
+    const double& x2 = l2->estimate()[0];
+    const double& y2 = l2->estimate()[1];
+
+    double aux = (std::pow(x2 - x1, 2) + std::pow(y2 - y1, 2));
+
+    jacobianOplusXi_(0, 0) = (y1 - y2) / aux;
+    jacobianOplusXi_(0, 1) = (x2 - x1) / aux;
+    jacobianOplusXi_(0, 2) = 1;
+
+    jacobianOplusXj_(0, 0) = (y2 - y1) / aux;
+    jacobianOplusXj_(0, 1) = (x1 - x2) / aux;
+    return true;
   }
 
   bool setMeasurementFromState() override {
@@ -71,8 +87,6 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXYBearing
   }
   void initialEstimate(const OptimizableGraph::VertexSet& from,
                        OptimizableGraph::Vertex* to) override;
-
-  void linearizeOplus() override;
 };
 
 #ifdef G2O_HAVE_OPENGL

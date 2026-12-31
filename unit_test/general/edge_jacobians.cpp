@@ -64,19 +64,21 @@ class DynamicVertex
 //! error is the sum of the first two entries of all vertices
 class VariableEdge : public g2o::BaseVariableSizedEdge<2, g2o::Vector2> {
  public:
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     error_ = -measurement_;
     for (const auto& v : vertices_)
       error_ +=
           static_cast<const DynamicVertex*>(v.get())->estimate().head<2>();
+    return false;
   }
 };
 
 class DynamicUnaryEdge
     : public g2o::BaseUnaryEdge<2, g2o::Vector2, DynamicVertex> {
  public:
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     error_ = vertexXnRaw<0>()->estimate().head<2>() - measurement_;
+    return false;
   }
 };
 
@@ -88,11 +90,7 @@ class AutoDiffEdge : public g2o::BaseBinaryEdge<3, g2o::Vector3, g2o::VertexSE2,
     for (int i = 0; i < 3; ++i) error[i] = b[i] - a[i] - T(measurement_[i]);
     return true;
   }
-  void computeError() override {
-    error_ = vertexXnRaw<1>()->estimate().toVector() -
-             vertexXnRaw<0>()->estimate().toVector() - measurement_;
-  }
-  G2O_MAKE_AUTO_AD_LINEARIZEOPLUS_BY_GET
+  G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET
 };
 
 std::shared_ptr<g2o::VertexSE2> makeVertex(int id, double x, double y,
@@ -136,12 +134,18 @@ std::vector<g2o::MatrixX> workspaceJacobians(g2o::OptimizableGraph::Edge& e,
 
 class ThrowingEdge : public g2o::EdgeSE2 {
  public:
-  void linearizeOplus() override { throw std::runtime_error("linearize"); }
+  bool evaluate(bool withJacobians) override {
+    if (withJacobians) throw std::runtime_error("linearize");
+    return g2o::EdgeSE2::evaluate(false);
+  }
 };
 
 class ThrowingVariableEdge : public VariableEdge {
  public:
-  void linearizeOplus() override { throw std::runtime_error("linearize"); }
+  bool evaluate(bool withJacobians) override {
+    if (withJacobians) throw std::runtime_error("linearize");
+    return VariableEdge::evaluate(false);
+  }
 };
 
 //! records the calls of the default implementation in the base class
@@ -157,7 +161,7 @@ class DirectEdge : public g2o::OptimizableGraph::Edge {
   void constructQuadraticForm() override { calls += 'c'; }
   void releaseJacobians() override { calls += 'r'; }
 
-  void computeError() override {}
+  bool evaluate(bool /*withJacobians*/) override { return false; }
   bool setMeasurementData(const double* /*m*/) override { return false; }
   bool getMeasurementData(double* /*m*/) const override { return false; }
   [[nodiscard]] int measurementDimension() const override { return 0; }
@@ -366,8 +370,7 @@ TEST(EdgeJacobians, SetJacobianAndNumericWithoutWorkspace) {
 
   e->releaseJacobians();
   e->computeError();
-  e->g2o::BaseBinaryEdge<3, g2o::SE2, g2o::VertexSE2,
-                         g2o::VertexSE2>::linearizeOplus();
+  e->computeNumericJacobians();
   EXPECT_EQ(e->jacobian(0).rows(), 3);
   const g2o::MatrixX numeric = e->jacobian(1);
   e->computeJacobians();
@@ -436,7 +439,7 @@ TEST(EdgeJacobians, VariableSizedResize) {
   e.releaseJacobians();
   EXPECT_EQ(e.jacobian(2).size(), 0);
   e.computeError();
-  e.g2o::BaseVariableSizedEdge<2, g2o::Vector2>::linearizeOplus();
+  e.computeNumericJacobians();
   EXPECT_EQ(e.jacobian(2).cols(), 8);
 }
 
@@ -446,10 +449,8 @@ TEST(EdgeJacobians, AutoDiff) {
   e.setVertex(1, makeVertex(1, 1., 0.5, 0.2));
   e.setMeasurement(g2o::Vector3::Zero());
   EXPECT_EQ(e.jacobian(0).size(), 0);
-  e.linearizeOplus();
-  EXPECT_TRUE(e.jacobian(0).isApprox(-g2o::MatrixX::Identity(3, 3)));
-  e.releaseJacobians();
   e.computeJacobians();
+  EXPECT_TRUE(e.jacobian(0).isApprox(-g2o::MatrixX::Identity(3, 3)));
   EXPECT_TRUE(e.jacobian(1).isApprox(g2o::MatrixX::Identity(3, 3)));
 }
 

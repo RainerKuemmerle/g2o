@@ -44,7 +44,7 @@ class G2O_TUTORIAL_SLAM2D_API EdgeSE2PointXY
  public:
   EdgeSE2PointXY();
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
  protected:
   std::shared_ptr<CacheSE2Offset> sensorCache_;

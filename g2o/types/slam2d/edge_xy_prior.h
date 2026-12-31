@@ -42,8 +42,12 @@ class G2O_TYPES_SLAM2D_API EdgeXYPrior
  public:
   EdgeXYPrior();
 
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     error_ = vertexXnRaw<0>()->estimate() - measurement_;
+    if (!withJacobians) return true;
+
+    jacobianOplusXi_ = Matrix2::Identity();
+    return true;
   }
 
   bool setMeasurementFromState() override {
@@ -55,7 +59,6 @@ class G2O_TYPES_SLAM2D_API EdgeXYPrior
                                  OptimizableGraph::Vertex*) override {
     return 0.;
   }
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

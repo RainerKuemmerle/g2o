@@ -50,12 +50,14 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmGaussNewton::solve(
   bool ok = true;
 
   // here so that correct component for max-mixtures can be computed before the
-  // build structure
+  // build structure. Later, buildSystem() evaluates the errors.
   double t = get_monotonic_time();
-  optimizer_->computeActiveErrors();
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
-  if (globalStats) {
-    globalStats->timeResiduals += get_monotonic_time() - t;
+  if (iteration == 0 && !online) {
+    optimizer_->computeActiveErrors();
+    if (globalStats) {
+      globalStats->timeResiduals += get_monotonic_time() - t;
+    }
   }
 
   if (iteration == 0 &&

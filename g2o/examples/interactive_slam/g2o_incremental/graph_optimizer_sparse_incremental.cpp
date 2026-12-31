@@ -128,7 +128,6 @@ int SparseOptimizerIncremental::optimize(int iterations, bool online) {
       }
     }
 
-    SparseOptimizer::computeActiveErrors();
     // SparseOptimizer::linearizeSystem();
     underlyingSolver_->buildSystem();
     auto vertex_id_edge_lookup = createVertexEdgeLookup();
@@ -313,10 +312,6 @@ bool SparseOptimizerIncremental::updateInitialization(
   }
 
   // build the system into _updateMat
-  for (const auto& it : eset) {
-    auto* e = static_cast<OptimizableGraph::Edge*>(it.get());
-    e->computeError();
-  }
   for (const auto& it : eset) {
     auto* e = static_cast<OptimizableGraph::Edge*>(it.get());
     e->linearizeAndConstructQuadraticForm(jacobianWorkspace());

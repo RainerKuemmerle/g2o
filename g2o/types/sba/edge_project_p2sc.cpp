@@ -36,7 +36,7 @@
 namespace g2o {
 
 // return the error estimate as a 2-vector
-void EdgeProjectP2SC::computeError() {
+bool EdgeProjectP2SC::evaluate(bool withJacobians) {
   // from <Point> to <Cam>
   const VertexPointXYZ* point = vertexXnRaw<0>();
   VertexCam* cam = vertexXnRaw<1>();
@@ -73,22 +73,14 @@ void EdgeProjectP2SC::computeError() {
   // error, which is backwards from the normal observed - calculated
   // measurement_ is the measured projection
   error_ = kp - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeProjectP2SC::linearizeOplus() {
-  VertexCam* vc = vertexXnRaw<1>();
-  const SBACam& cam = vc->estimate();
-
-  VertexPointXYZ* vp = vertexXnRaw<0>();
-  Vector4 pt;
   Vector4 trans;
-  pt.head<3>() = vp->estimate();
-  pt(3) = 1.0;
-  trans.head<3>() = cam.translation();
+  trans.head<3>() = nd.translation();
   trans(3) = 1.0;
 
   // first get the world point in camera coords
-  Vector3 pc = cam.w2n * pt;
+  Vector3 pc = nd.w2n * pt;
 
   // Jacobians wrt camera parameters
   // set d(quat-x) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
@@ -101,9 +93,9 @@ void EdgeProjectP2SC::linearizeOplus() {
     abort();
   }
 
-  double ipz2fx = ipz2 * cam.Kcam(0, 0);  // Fx
-  double ipz2fy = ipz2 * cam.Kcam(1, 1);  // Fy
-  double b = cam.baseline;                // stereo baseline
+  double ipz2fx = ipz2 * nd.Kcam(0, 0);  // Fx
+  double ipz2fy = ipz2 * nd.Kcam(1, 1);  // Fy
+  double b = nd.baseline;                // stereo baseline
 
   // check for local vars
   Vector3 pwt =
@@ -111,36 +103,36 @@ void EdgeProjectP2SC::linearizeOplus() {
           .head<3>();  // transform translations, use differential rotation
 
   // dx
-  Vector3 dp = cam.dRdx * pwt;  // dR'/dq * [pw - t]
+  Vector3 dp = nd.dRdx * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 3) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 3) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 3) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
   // dy
-  dp = cam.dRdy * pwt;  // dR'/dq * [pw - t]
+  dp = nd.dRdy * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 4) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 4) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 4) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
   // dz
-  dp = cam.dRdz * pwt;  // dR'/dq * [pw - t]
+  dp = nd.dRdz * pwt;  // dR'/dq * [pw - t]
   jacobianOplusXj_(0, 5) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 5) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 5) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
 
   // set d(t) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
-  dp = -cam.w2n.col(0);  // dpc / dx
+  dp = -nd.w2n.col(0);  // dpc / dx
   jacobianOplusXj_(0, 0) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 0) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 0) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
-  dp = -cam.w2n.col(1);                          // dpc / dy
+  dp = -nd.w2n.col(1);                           // dpc / dy
   jacobianOplusXj_(0, 1) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 1) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 1) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
-  dp = -cam.w2n.col(2);                          // dpc / dz
+  dp = -nd.w2n.col(2);                           // dpc / dz
   jacobianOplusXj_(0, 2) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXj_(1, 2) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXj_(2, 2) =
@@ -148,21 +140,22 @@ void EdgeProjectP2SC::linearizeOplus() {
 
   // Jacobians wrt point parameters
   // set d(t) values [ pz*dpx/dx - px*dpz/dx ] / pz^2
-  dp = cam.w2n.col(0);  // dpc / dx
+  dp = nd.w2n.col(0);  // dpc / dx
   jacobianOplusXi_(0, 0) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 0) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXi_(2, 0) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
-  dp = cam.w2n.col(1);                           // dpc / dy
+  dp = nd.w2n.col(1);                            // dpc / dy
   jacobianOplusXi_(0, 1) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 1) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXi_(2, 1) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
-  dp = cam.w2n.col(2);                           // dpc / dz
+  dp = nd.w2n.col(2);                            // dpc / dz
   jacobianOplusXi_(0, 2) = (pz * dp(0) - px * dp(2)) * ipz2fx;
   jacobianOplusXi_(1, 2) = (pz * dp(1) - py * dp(2)) * ipz2fy;
   jacobianOplusXi_(2, 2) =
       (pz * dp(0) - (px - b) * dp(2)) * ipz2fx;  // right image px
+  return true;
 }
 
 }  // namespace g2o

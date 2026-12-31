@@ -33,6 +33,4 @@ EdgeXYPrior::EdgeXYPrior() {
   error_.setZero();
 }
 
-void EdgeXYPrior::linearizeOplus() { jacobianOplusXi_ = Matrix2::Identity(); }
-
 }  // namespace g2o

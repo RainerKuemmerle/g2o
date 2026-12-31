@@ -42,7 +42,7 @@ class G2O_TYPES_SCLAM2D_API EdgeSE2OdomDifferentialCalib
     : public BaseFixedSizedEdge<3, VelocityMeasurement, VertexSE2, VertexSE2,
                                 VertexOdomDifferentialParams> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 };
 
 #ifdef G2O_HAVE_OPENGL

@@ -33,12 +33,17 @@ EdgeLine2D::EdgeLine2D() {
   error_.setZero();
 }
 
-void EdgeLine2D::computeError() {
+bool EdgeLine2D::evaluate(bool withJacobians) {
   const VertexLine2D* v1 = vertexXnRaw<0>();
   const VertexLine2D* v2 = vertexXnRaw<1>();
   for (int i = 0; i < 2; ++i)
     error_[i] = (v2->estimate()[i] - v1->estimate()[i]) - measurement_[i];
   error_[0] = normalize_theta(error_[0]);
+  if (!withJacobians) return true;
+
+  jacobianOplusXi_ = -Matrix2::Identity();
+  jacobianOplusXj_ = Matrix2::Identity();
+  return true;
 }
 
 bool EdgeLine2D::setMeasurementFromState() {
@@ -47,11 +52,6 @@ bool EdgeLine2D::setMeasurementFromState() {
   measurement_ = Line2D(TypeTraits<Line2D>::toVector(v2->estimate()) -
                         TypeTraits<Line2D>::toVector(v1->estimate()));
   return true;
-}
-
-void EdgeLine2D::linearizeOplus() {
-  jacobianOplusXi_ = -Matrix2::Identity();
-  jacobianOplusXj_ = Matrix2::Identity();
 }
 
 }  // namespace g2o

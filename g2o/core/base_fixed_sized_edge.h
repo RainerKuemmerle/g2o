@@ -236,9 +236,9 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   [[nodiscard]] bool allVerticesFixed() const override;
 
   /**
-   * Map the Jacobians to the memory of the workspace and call
-   * linearizeOplus(). The mapping persists, the workspace has to outlive any
-   * access to the Jacobians.
+   * Map the Jacobians to the memory of the workspace and linearize, see
+   * OptimizableGraph::Edge::linearizeOplus(). The mapping persists, the
+   * workspace has to outlive any access to the Jacobians.
    */
   void linearizeOplus(JacobianWorkspace& jacobianWorkspace) final;
   void releaseJacobians() final;
@@ -257,13 +257,14 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
                                std::index_sequence<Ints...>);
 
   /**
-   * Linearizes the oplus operator in the vertex, and stores
-   * the result in temporary variables _jacobianOplus
-   *
-   * Overrides writing to the Jacobians directly have to be called via
-   * computeJacobians() or linearizeOplus(JacobianWorkspace&).
+   * Compute the Jacobians numerically by shifting the estimates of the vertices
+   * and calling evaluate(false). Jacobians of fixed vertices are not written.
+   * The error and the estimates are restored, also if evaluate() throws. The
+   * optimization uses it for edges without analytic Jacobians, it is also
+   * useful to check analytic ones. Maps the Jacobians to a workspace owned by
+   * the edge unless they are mapped already.
    */
-  virtual void linearizeOplus();
+  void computeNumericJacobians();
   template <std::size_t... Ints>
   void linearizeOplusNs(std::index_sequence<Ints...>);
   template <int N>
@@ -326,7 +327,6 @@ class BaseFixedSizedEdge : public BaseEdge<D, E> {
   void mapHessianMemory(double* d, int i, int j, bool rowMajor) override;
 
   using BaseEdge<D, E>::resize;
-  using BaseEdge<D, E>::computeError;
 
   [[nodiscard]] int numVerticesAtCompileTime() const final {
     return kNrOfVertices;
@@ -471,7 +471,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus(
     JacobianWorkspace& jacobianWorkspace) {
   linearizeOplus_allocate(jacobianWorkspace,
                           std::make_index_sequence<kNrOfVertices>());
-  linearizeOplus();
+  if (!this->evaluate(true)) computeNumericJacobians();
 }
 
 template <int D, typename E, typename... VertexTypes>
@@ -481,7 +481,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::
       [this] { unmapJacobians(std::make_index_sequence<kNrOfVertices>()); });
   linearizeOplus_allocate(jacobianWorkspace,
                           std::make_index_sequence<kNrOfVertices>());
-  linearizeOplus();
+  if (!this->evaluate(true)) computeNumericJacobians();
   BaseFixedSizedEdge::constructQuadraticForm();  // no virtual call
 }
 
@@ -559,18 +559,23 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusN() {
   // estimate the jacobian numerically
   // add small step along the unit vector in each dimension
   for (int d = 0; d < vertexDimension<N>(); ++d) {
-    vertex->push();
-    add_vertex[d] = kDelta;
-    vertex->oplus(add_vertex);
-    computeError();
-    auto errorBak = this->error();
-    vertex->pop();
-    vertex->push();
-    add_vertex[d] = -kDelta;
-    vertex->oplus(add_vertex);
-    computeError();
-    errorBak -= this->error();
-    vertex->pop();
+    ErrorVector errorBak;
+    {
+      vertex->push();
+      const internal::ScopeExit restore([vertex] { vertex->pop(); });
+      add_vertex[d] = kDelta;
+      vertex->oplus(add_vertex);
+      this->evaluate(false);
+      errorBak = this->error();
+    }
+    {
+      vertex->push();
+      const internal::ScopeExit restore([vertex] { vertex->pop(); });
+      add_vertex[d] = -kDelta;
+      vertex->oplus(add_vertex);
+      this->evaluate(false);
+      errorBak -= this->error();
+    }
     add_vertex[d] = 0.0;
 
     jacobianOplus.col(d) = kScalar * errorBak;
@@ -585,11 +590,12 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusNs(
 }
 
 template <int D, typename E, typename... VertexTypes>
-void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus() {
+void BaseFixedSizedEdge<D, E, VertexTypes...>::computeNumericJacobians() {
   if (!ensureJacobiansMapped() || allVerticesFixed()) return;
-  ErrorVector errorBeforeNumeric = error_;
+  const ErrorVector errorBeforeNumeric = error_;
+  const internal::ScopeExit restore(
+      [this, &errorBeforeNumeric] { error_ = errorBeforeNumeric; });
   linearizeOplusNs(std::make_index_sequence<kNrOfVertices>());
-  error_ = errorBeforeNumeric;
 }
 
 /**

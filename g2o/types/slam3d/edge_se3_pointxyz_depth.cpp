@@ -53,7 +53,7 @@ bool EdgeSE3PointXYZDepth::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE3PointXYZDepth::computeError() {
+bool EdgeSE3PointXYZDepth::evaluate(bool withJacobians) {
   // from cam to point (track)
   // VertexSE3 *cam = static_cast<VertexSE3*>(vertices_[0]);
   VertexPointXYZ* point = vertexXnRaw<1>();
@@ -66,14 +66,10 @@ void EdgeSE3PointXYZDepth::computeError() {
   // error, which is backwards from the normal observed - calculated
   // measurement_ is the measured projection
   error_ = perr - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeSE3PointXYZDepth::linearizeOplus() {
   // VertexSE3 *cam = static_cast<VertexSE3 *>(vertices_[0]);
-  VertexPointXYZ* vp = vertexXnRaw<1>();
-
-  const Vector3& pt = vp->estimate();
-
+  const Vector3& pt = point->estimate();
   Vector3 Zcam = cache_->w2l() * pt;
 
   using JacType = Eigen::Matrix<double, 3, 9>;
@@ -96,16 +92,16 @@ void EdgeSE3PointXYZDepth::linearizeOplus() {
   Jprime.block<3, 3>(0, 6) = cache_->w2l().rotation();
 
   Jprime = cache_->camParams()->param().KcamInverseOffsetR() * Jprime;
-  Vector3 Zprime = cache_->w2i() * pt;
 
   JacType Jhom;
-  Jhom.block<2, 9>(0, 0) = 1 / (Zprime(2) * Zprime(2)) *
-                           (Jprime.block<2, 9>(0, 0) * Zprime(2) -
-                            Zprime.head<2>() * Jprime.block<1, 9>(2, 0));
+  Jhom.block<2, 9>(0, 0) = 1 / (p(2) * p(2)) *
+                           (Jprime.block<2, 9>(0, 0) * p(2) -
+                            p.head<2>() * Jprime.block<1, 9>(2, 0));
   Jhom.block<1, 9>(2, 0) = Jprime.block<1, 9>(2, 0);
 
   jacobianOplusXi_ = Jhom.block<3, 6>(0, 0);
   jacobianOplusXj_ = Jhom.block<3, 3>(0, 6);
+  return true;
 }
 
 bool EdgeSE3PointXYZDepth::setMeasurementFromState() {

@@ -87,7 +87,7 @@ class MultipleValueEdge
   }
 
   // Compute the measurement from the eigen polynomial module
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const FPolynomialCoefficientVertex* fvertex = vertexXnRaw<0>();
     const PPolynomialCoefficientVertex* pvertex = vertexXnRaw<1>();
     for (int i = 0; i < measurement_.size(); ++i) {
@@ -96,6 +96,7 @@ class MultipleValueEdge
                   Eigen::poly_eval(fvertex->estimate(), x_[i]) -
                   x3 * (Eigen::poly_eval(pvertex->estimate(), x_[i]));
     }
+    return false;
   }
 
  private:

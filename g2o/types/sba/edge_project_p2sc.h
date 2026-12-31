@@ -41,12 +41,11 @@ class G2O_TYPES_SBA_API EdgeProjectP2SC
     : public BaseBinaryEdge<3, Vector3, VertexPointXYZ, VertexCam> {
  public:
   //! return the error estimate as a 2-vector
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   /**
    * \brief Jacobian for stereo projection
    */
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

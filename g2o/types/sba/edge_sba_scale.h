@@ -41,7 +41,7 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeSBAScale
     : public BaseBinaryEdge<1, double, VertexCam, VertexCam> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
   double initialEstimatePossible(const OptimizableGraph::VertexSet&,
                                  OptimizableGraph::Vertex*) override {
     return cst(1.);

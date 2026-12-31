@@ -153,7 +153,6 @@ class StructureOnlySolver : public OptimizationAlgorithm {
             }
 
             // build the matrix
-            e->computeError();
             e->linearizeAndConstructQuadraticForm(auxWorkspace);
 
             // Restore frame's initial fixed() values

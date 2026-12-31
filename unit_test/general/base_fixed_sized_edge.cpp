@@ -40,23 +40,25 @@ class Edge3Constant
                                      g2o::VertexSE2, g2o::VertexPointXY> {
  public:
   Edge3Constant() = default;
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const auto a = vertexXnRaw<0>()->estimate();
     const auto b = vertexXnRaw<1>()->estimate();
     const auto c = vertexXnRaw<2>()->estimate();
     error_ = (a * b * c - measurement_).eval();
+    return false;
   }
 };
 
 class Edge3Dynamic : public g2o::BaseVariableSizedEdge<2, g2o::Vector2> {
  public:
   Edge3Dynamic() { resize(3); };
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const auto a = static_cast<const g2o::VertexSE2*>(vertexRaw(0))->estimate();
     const auto b = static_cast<const g2o::VertexSE2*>(vertexRaw(1))->estimate();
     const auto c =
         static_cast<const g2o::VertexPointXY*>(vertexRaw(2))->estimate();
     error_ = (a * b * c - measurement_).eval();
+    return false;
   }
 };
 
@@ -75,9 +77,10 @@ class EdgeUnaryCreateVertexTester
  public:
   EdgeUnaryCreateVertexTester() = default;
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexNotDefaultCtor* v = vertexXnRaw<0>();
     error_ = v->estimate() - measurement_;
+    return false;
   }
 
   void setMeasurement(const g2o::Vector2& m) override { measurement_ = m; }

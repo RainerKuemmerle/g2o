@@ -95,27 +95,19 @@ Matrix6 se3LeftJacobianInverse(const Vector6& xi) {
 
 }  // namespace
 
-void EdgeSE3Expmap::computeError() {
-  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
-  const VertexSE3Expmap* v2 = vertexXnRaw<1>();
+bool EdgeSE3Expmap::evaluate(bool withJacobians) {
+  const SE3Quat& Ti = vertexXnRaw<0>()->estimate();
+  const SE3Quat& Tj = vertexXnRaw<1>()->estimate();
 
-  SE3Quat C(measurement_);
-  SE3Quat err = v2->estimate().inverse() * C * v1->estimate();
-  error_ = err.log();
-}
-
-void EdgeSE3Expmap::linearizeOplus() {
-  const VertexSE3Expmap* v1 = vertexXnRaw<0>();
-  const VertexSE3Expmap* v2 = vertexXnRaw<1>();
-
-  const SE3Quat Ti(v1->estimate());
-  const SE3Quat Tj(v2->estimate());
-  const SE3Quat A = Tj.inverse() * measurement_;
+  const SE3Quat A = Tj.inverse() * SE3Quat(measurement_);
   const SE3Quat E = A * Ti;
-  const Matrix6 log_derivative = se3LeftJacobianInverse(E.log());
+  error_ = E.log();
+  if (!withJacobians) return true;
 
+  const Matrix6 log_derivative = se3LeftJacobianInverse(error_);
   jacobianOplusXi_ = log_derivative * A.adj();
   jacobianOplusXj_ = -log_derivative * Tj.inverse().adj();
+  return true;
 }
 
 }  // namespace g2o

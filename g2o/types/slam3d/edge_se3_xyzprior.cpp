@@ -51,15 +51,14 @@ bool EdgeSE3XYZPrior::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE3XYZPrior::computeError() {
+bool EdgeSE3XYZPrior::evaluate(bool withJacobians) {
   const VertexSE3* v = vertexXnRaw<0>();
   error_ = v->estimate().translation() - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeSE3XYZPrior::linearizeOplus() {
-  const VertexSE3* v = vertexXnRaw<0>();
   jacobianOplusXi_.block<3, 3>(0, 0) = v->estimate().rotation();
   jacobianOplusXi_.block<3, 3>(0, 3) = Eigen::Matrix3d::Zero();
+  return true;
 }
 
 bool EdgeSE3XYZPrior::setMeasurementFromState() {

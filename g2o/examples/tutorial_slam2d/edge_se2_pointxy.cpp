@@ -34,9 +34,10 @@ EdgeSE2PointXY::EdgeSE2PointXY() {
   installParameter<CacheSE2Offset::ParameterType>(0);
 }
 
-void EdgeSE2PointXY::computeError() {
+bool EdgeSE2PointXY::evaluate(bool /*withJacobians*/) {
   const VertexPointXY* l2 = vertexXnRaw<1>();
   error_ = (sensorCache_->w2n() * l2->estimate()) - measurement_;
+  return false;
 }
 
 bool EdgeSE2PointXY::resolveCaches() {

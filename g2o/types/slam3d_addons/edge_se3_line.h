@@ -48,7 +48,7 @@ class G2O_TYPES_SLAM3D_ADDONS_API EdgeSE3Line3D
 
   EdgeSE3Line3D();
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   virtual void setMeasurement(const Vector6& m) { measurement_ = Line3D(m); }
 

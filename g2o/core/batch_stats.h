@@ -53,9 +53,10 @@ struct G2O_CORE_API G2OBatchStatistics {
 
   /** timings **/
   // nonlinear part
-  double timeResiduals;      ///< residuals
+  double timeResiduals;      ///< residuals which are computed on their own
   double timeLinearize;      ///< jacobians
-  double timeQuadraticForm;  ///< construct the quadratic form in the graph
+  double timeQuadraticForm;  ///< construct the quadratic form in the graph,
+                             ///< including residuals and jacobians
   int levenbergIterations;   ///< number of iterations performed by LM
   // block_solver (constructs Ax=b, plus maybe schur)
   double timeSchurComplement;  ///< compute schur complement (0 if not done)

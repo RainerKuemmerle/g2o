@@ -57,20 +57,21 @@ class EdgeDifference
     : public g2o::BaseBinaryEdge<D, g2o::VectorN<D>, VertexPoint<DimI>,
                                  VertexPoint<DimJ>> {
  public:
-  void computeError() override {
-    this->error_ = value(delta()) - this->measurement_;
-  }
-  bool setMeasurementFromState() override {
-    this->measurement_ = value(delta());
-    return true;
-  }
   // The noise of a numeric Jacobian would hide differences of the solvers.
-  void linearizeOplus() override {
+  bool evaluate(bool withJacobians) override {
+    this->error_ = value(delta()) - this->measurement_;
+    if (!withJacobians) return true;
+
     const g2o::VectorN<D> derivative = 1. + 0.1 * delta().array().cos();
     this->jacobianOplusXi_.setZero();
     this->jacobianOplusXj_.setZero();
     this->jacobianOplusXi_.template leftCols<D>().diagonal() = -derivative;
     this->jacobianOplusXj_.template leftCols<D>().diagonal() = derivative;
+    return true;
+  }
+  bool setMeasurementFromState() override {
+    this->measurement_ = value(delta());
+    return true;
   }
 
  private:

@@ -47,8 +47,7 @@ class G2O_TYPES_SLAM3D_API EdgeSE3XYZPrior
  public:
   EdgeSE3XYZPrior();
 
-  void computeError() override;
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
   bool setMeasurementFromState() override;
 
   double initialEstimatePossible(const OptimizableGraph::VertexSet& /*from*/,

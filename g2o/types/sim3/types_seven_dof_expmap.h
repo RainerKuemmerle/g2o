@@ -83,33 +83,26 @@ template class BaseVertex<VertexSim3Expmap, 7, Sim3>;
 class G2O_TYPES_SIM3_API EdgeSim3
     : public BaseBinaryEdge<7, Sim3, VertexSim3Expmap, VertexSim3Expmap> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   double initialEstimatePossible(const OptimizableGraph::VertexSet&,
                                  OptimizableGraph::Vertex*) override;
   void initialEstimate(const OptimizableGraph::VertexSet& from,
                        OptimizableGraph::Vertex* /*to*/) override;
-#if G2O_SIM3_JACOBIAN
-  virtual void linearizeOplus();
-#endif
 };
 
 /**/
 class G2O_TYPES_SIM3_API EdgeSim3ProjectXYZ
     : public BaseBinaryEdge<2, Vector2, VertexPointXYZ, VertexSim3Expmap> {
  public:
-  void computeError() override;
-
-  // virtual void linearizeOplus();
+  bool evaluate(bool withJacobians) override;
 };
 
 /**/
 class G2O_TYPES_SIM3_API EdgeInverseSim3ProjectXYZ
     : public BaseBinaryEdge<2, Vector2, VertexPointXYZ, VertexSim3Expmap> {
  public:
-  void computeError() override;
-
-  // virtual void linearizeOplus();
+  bool evaluate(bool withJacobians) override;
 };
 
 }  // namespace g2o

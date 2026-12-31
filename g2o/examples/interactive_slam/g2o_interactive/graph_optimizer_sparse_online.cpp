@@ -101,16 +101,10 @@ int SparseOptimizerOnline::optimize(int iterations, bool online) {
       }
     }
 
-    SparseOptimizer::computeActiveErrors();
     // SparseOptimizer::linearizeSystem();
     underlyingSolver_->buildSystem();
   } else {
     // cerr << "UPDATE" << endl;
-    //  compute the active errors for the required edges
-    for (const auto& newEdge : *newEdges) {
-      auto* e = static_cast<OptimizableGraph::Edge*>(newEdge.get());
-      e->computeError();
-    }
     // linearize the constraints and update the Hessian
     for (const auto& newEdge : *newEdges) {
       auto* e = static_cast<OptimizableGraph::Edge*>(newEdge.get());

@@ -249,12 +249,12 @@ class JacobianEdge(g2o.VariableVectorXEdge):
         self.resize(1)
         self.set_information(np.eye(2))
 
-    def compute_error(self):
+    def evaluate(self, with_jacobians):
         self.error = JACOBIAN @ self.vertex(0).estimate() - self.measurement()
-
-    def linearize_oplus(self):
-        self.set_jacobian(0, self.input)
-        self.seen = self.jacobian(0).copy()
+        if with_jacobians:
+            self.set_jacobian(0, self.input)
+            self.seen = self.jacobian(0).copy()
+        return True
 
 
 class PointVertex(g2o.VectorXVertex):
@@ -319,7 +319,10 @@ class TestJacobian:
         xj = xi + 10
 
         class Edge(g2o.EdgeSE2):
-            def linearize_oplus(self):
+            def evaluate(self, with_jacobians):
+                super().evaluate(False)
+                if not with_jacobians:
+                    return True
                 if use_property:
                     self.jacobian_oplus_xi = np.array(xi, order=order)
                     self.jacobian_oplus_xj = read_only(np.array(xj, order=order))
@@ -332,6 +335,7 @@ class TestJacobian:
                         self.set_jacobian(0, bad)
                     with pytest.raises(ValueError, match="3x3"):
                         self.jacobian_oplus_xj = bad
+                return True
 
         optimizer = g2o.SparseOptimizer()
         solver = g2o.BlockSolverSE2(g2o.LinearSolverEigenSE2())

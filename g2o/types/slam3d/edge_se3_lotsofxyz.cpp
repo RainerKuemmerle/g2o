@@ -57,7 +57,7 @@ bool EdgeSE3LotsOfXYZ::setMeasurementFromState() {
   return true;
 }
 
-void EdgeSE3LotsOfXYZ::computeError() {
+bool EdgeSE3LotsOfXYZ::evaluate(bool withJacobians) {
   auto* pose = static_cast<VertexSE3*>(vertexRaw(0));
 
   int observed_points = measurement_.size() / 3;
@@ -70,10 +70,7 @@ void EdgeSE3LotsOfXYZ::computeError() {
     error_[index + 1] = m[1] - measurement_[index + 1];
     error_[index + 2] = m[2] - measurement_[index + 2];
   }
-}
-
-void EdgeSE3LotsOfXYZ::linearizeOplus() {
-  auto* pose = static_cast<g2o::VertexSE3*>(vertexRaw(0));
+  if (!withJacobians) return true;
 
   // initialize Ji matrix
   MatrixX Ji;
@@ -113,6 +110,7 @@ void EdgeSE3LotsOfXYZ::linearizeOplus() {
   }
 
   jacobianOplus_[0] = Ji;
+  return true;
 }
 
 void EdgeSE3LotsOfXYZ::initialEstimate(const OptimizableGraph::VertexSet& fixed,

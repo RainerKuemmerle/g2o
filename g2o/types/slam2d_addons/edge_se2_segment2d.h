@@ -44,7 +44,7 @@ class G2O_TYPES_SLAM2D_ADDONS_API EdgeSE2Segment2D
   void setMeasurementP1(const Vector2& p1);
   void setMeasurementP2(const Vector2& p2);
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

@@ -42,13 +42,11 @@ class G2O_TYPES_SLAM2D_ADDONS_API EdgeLine2D
 
   EdgeLine2D();
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   virtual void setMeasurement(const Vector2& m) { measurement_ = Line2D(m); }
 
   bool setMeasurementFromState() override;
-
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

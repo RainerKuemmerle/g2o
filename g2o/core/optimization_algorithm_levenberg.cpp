@@ -103,19 +103,13 @@ OptimizationAlgorithm::SolverResult OptimizationAlgorithmLevenberg::solve(
   }
 
   double t = get_monotonic_time();
-  optimizer_->computeActiveErrors();
   G2OBatchStatistics* globalStats = G2OBatchStatistics::globalStats();
-  if (globalStats) {
-    globalStats->timeResiduals += get_monotonic_time() - t;
-    t = get_monotonic_time();
-  }
-
-  double currentChi = optimizer_->activeRobustChi2();
-
-  solver_.buildSystem();
+  solver_.buildSystem();  // evaluates the errors as well
   if (globalStats) {
     globalStats->timeQuadraticForm += get_monotonic_time() - t;
   }
+
+  double currentChi = optimizer_->activeRobustChi2();
   // damping cannot repair NaN, keep the current estimate
   if (std::isnan(currentChi) ||
       !VectorX::ConstMapType(solver_.b(), solver_.vectorSize()).allFinite())

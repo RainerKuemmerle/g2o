@@ -63,7 +63,10 @@ class DynamicVertex
 class EdgeForDynamicVertex
     : public g2o::BaseUnaryEdge<2, g2o::Vector2, DynamicVertex> {
  public:
-  void computeError() override { error_.setZero(); }
+  bool evaluate(bool /*withJacobians*/) override {
+    error_.setZero();
+    return false;
+  }
 };
 
 /**

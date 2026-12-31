@@ -46,7 +46,7 @@ class G2O_TYPES_SLAM3D_API EdgeSE3LotsOfXYZ
     setDimension(observed_points * 3);
   }
 
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 
@@ -54,8 +54,6 @@ class G2O_TYPES_SLAM3D_API EdgeSE3LotsOfXYZ
                        OptimizableGraph::Vertex*) override;
   double initialEstimatePossible(const OptimizableGraph::VertexSet&,
                                  OptimizableGraph::Vertex*) override;
-
-  void linearizeOplus() override;
 };
 
 }  // namespace g2o

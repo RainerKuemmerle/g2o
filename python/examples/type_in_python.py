@@ -23,28 +23,26 @@ class EdgePointOnCircle(g2o.VariableVectorXEdge):
         self.resize(1)  # number of vertices
         self.set_measurement(np.zeros(2))  # initial measurement
 
-    def compute_error(self):
-        circle = self.vertex(0).estimate()
-        radius = circle[2]
-        self.error = np.array(
-            [np.linalg.norm(self.measurement() - circle[0:2]) - radius]
-        )
+    def evaluate(self, with_jacobians: bool) -> bool:
+        """Write the error and, if requested, the Jacobians.
 
-    # if not implemented, will be numerically estimated
-    def linearize_oplus(self):
+        Returning False lets g2o compute the Jacobians numerically.
+        """
         circle = self.vertex(0).estimate()
-        expected_radius = np.linalg.norm(self.measurement() - circle[0:2])
-        m = np.array(
-            [
-                [
-                    -(self.measurement()[0] - circle[0]) / expected_radius,
-                    -(self.measurement()[1] - circle[1]) / expected_radius,
-                    -1.0,
-                ]
-            ],
-            dtype=np.float64,
+        difference = self.measurement() - circle[0:2]
+        distance = np.linalg.norm(difference)
+        self.error = np.array([distance - circle[2]])
+        if not with_jacobians:
+            return True
+
+        self.set_jacobian(
+            0,
+            np.array(
+                [[-difference[0] / distance, -difference[1] / distance, -1.0]],
+                dtype=np.float64,
+            ),
         )
-        self.set_jacobian(0, m)
+        return True
 
 
 def main():
@@ -83,7 +81,7 @@ def main():
         edge.set_information(np.identity(1))
         edge.set_vertex(0, circle)
         edge.set_measurement(point)
-        # print(f"error: {edge.compute_error()}")
+        # edge.compute_error(), print(f"error: {edge.error}")
         # print(f"edge slots: {dir(edge)}")
         optimizer.add_edge(edge)
 

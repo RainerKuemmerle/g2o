@@ -294,6 +294,13 @@ class G2O_CORE_API SparseOptimizer : public OptimizableGraph {
   void computeActiveErrors();
 
   /**
+   * Run the actions registered by addComputeErrorAction(). They have to run
+   * before errors are evaluated, i.e., computeActiveErrors() and
+   * Solver::buildSystem() call this.
+   */
+  void performComputeErrorActions();
+
+  /**
    * Linearizes the system by computing the Jacobians for the nodes
    * and edges in the graph
    */

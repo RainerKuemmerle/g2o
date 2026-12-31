@@ -28,6 +28,7 @@
 
 #include "Eigen/Core"
 
+#include "g2o/core/eigen_types.h"
 #include "g2o/types/sba/parameter_cameraparameters.h"
 #include "g2o/types/sba/sba_utils.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
@@ -41,34 +42,27 @@ EdgeProjectPSI2UV::EdgeProjectPSI2UV() {
   installParameter<CameraParameters>(0);
 }
 
-void EdgeProjectPSI2UV::computeError() {
-  const VertexPointXYZ* psi = vertexXnRaw<0>();
-  const VertexSE3Expmap* T_p_from_world = vertexXnRaw<1>();
-  const VertexSE3Expmap* T_anchor_from_world = vertexXnRaw<2>();
-  const CameraParameters* cam =
-      static_cast<const CameraParameters*>(parameter(0).get());
-
-  Vector2 obs(measurement_);
-  error_ = obs - cam->cam_map(T_p_from_world->estimate() *
-                              T_anchor_from_world->estimate().inverse() *
-                              internal::invert_depth(psi->estimate()));
+SE3Quat EdgeProjectPSI2UV::anchorToCamera() const {
+  const SE3Quat& T_cw = vertexXnRaw<1>()->estimate();
+  const SE3Quat& A_aw = vertexXnRaw<2>()->estimate();
+  return T_cw * A_aw.inverse();
 }
 
-void EdgeProjectPSI2UV::linearizeOplus() {
-  VertexPointXYZ* vpoint = vertexXnRaw<0>();
-  Vector3 psi_a = vpoint->estimate();
-  VertexSE3Expmap* vpose = vertexXnRaw<1>();
-  SE3Quat T_cw = vpose->estimate();
-  VertexSE3Expmap* vanchor = vertexXnRaw<2>();
-  const StereoCameraParameters& cam =
-      static_cast<const CameraParameters*>(parameter(0).get())->param();
+bool EdgeProjectPSI2UV::evaluate(bool withJacobians) {
+  const VertexPointXYZ* psi = vertexXnRaw<0>();
+  const CameraParameters* cam =
+      static_cast<const CameraParameters*>(parameters_[0].get());
+  const SE3Quat T_ca = anchorToCamera();
+  const Vector3 x_a = internal::invert_depth(psi->estimate());
+  const Vector3 y = T_ca * x_a;
 
-  SE3Quat A_aw = vanchor->estimate();
-  SE3Quat T_ca = T_cw * A_aw.inverse();
-  Vector3 x_a = internal::invert_depth(psi_a);
-  Vector3 y = T_ca * x_a;
+  Vector2 obs(measurement_);
+  error_ = obs - cam->cam_map(y);
+  if (!withJacobians) return true;
+
+  const Vector3& psi_a = psi->estimate();
   Eigen::Matrix<double, 2, 3, Eigen::ColMajor> Jcam =
-      internal::d_proj_d_y(cam.focal_length, y);
+      internal::d_proj_d_y(cam->param().focal_length, y);
 
   auto& jacobianOplus0 = std::get<0>(this->jacobianOplus_);
   auto& jacobianOplus1 = std::get<1>(this->jacobianOplus_);
@@ -77,6 +71,7 @@ void EdgeProjectPSI2UV::linearizeOplus() {
   jacobianOplus1 = -Jcam * internal::d_expy_d_y(y);
   jacobianOplus2 =
       Jcam * T_ca.rotation().toRotationMatrix() * internal::d_expy_d_y(x_a);
+  return true;
 }
 
 }  // namespace g2o

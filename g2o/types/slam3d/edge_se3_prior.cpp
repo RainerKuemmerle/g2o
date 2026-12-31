@@ -53,18 +53,17 @@ bool EdgeSE3Prior::resolveCaches() {
   return cache_ != nullptr;
 }
 
-void EdgeSE3Prior::computeError() {
-  Isometry3 delta = inverseMeasurement_ * cache_->n2w();
+bool EdgeSE3Prior::evaluate(bool withJacobians) {
+  const Isometry3 delta = inverseMeasurement_ * cache_->n2w();
   error_ = internal::toVectorMQT(delta);
-}
+  if (!withJacobians) return true;
 
-void EdgeSE3Prior::linearizeOplus() {
-  VertexSE3* from = vertexXnRaw<0>();
-  const Isometry3& X = from->estimate();
-  const Isometry3& P = cache_->offsetParam()->param();
-  const Isometry3& Z = measurement_;
-  Isometry3 E;
-  internal::computeEdgeSE3PriorGradient(E, jacobianOplusXi_, Z, X, P);
+  // computed with another order of the products, keep the error from above
+  Vector6 unused;
+  internal::computeEdgeSE3PriorGradient(
+      unused, jacobianOplusXi_, inverseMeasurement_,
+      vertexXnRaw<0>()->estimate(), cache_->offsetParam()->param());
+  return true;
 }
 
 bool EdgeSE3Prior::setMeasurementFromState() {

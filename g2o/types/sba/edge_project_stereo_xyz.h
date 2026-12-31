@@ -41,20 +41,13 @@ namespace g2o {
 class G2O_TYPES_SBA_API EdgeStereoSE3ProjectXYZ
     : public BaseBinaryEdge<3, Vector3, VertexPointXYZ, VertexSE3Expmap> {
  public:
-  void computeError() override {
-    const VertexSE3Expmap* v1 = vertexXnRaw<1>();
-    const VertexPointXYZ* v2 = vertexXnRaw<0>();
-    Vector3 obs(measurement_);
-    error_ = obs - cam_project(v1->estimate().map(v2->estimate()), bf);
-  }
+  bool evaluate(bool withJacobians) override;
 
   bool isDepthPositive() {
     const VertexSE3Expmap* v1 = vertexXnRaw<1>();
     const VertexPointXYZ* v2 = vertexXnRaw<0>();
     return (v1->estimate().map(v2->estimate()))(2) > 0;
   }
-
-  void linearizeOplus() override;
 
   [[nodiscard]] Vector3 cam_project(const Vector3& trans_xyz, double bf) const;
 

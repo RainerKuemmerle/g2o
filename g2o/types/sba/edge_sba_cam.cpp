@@ -57,7 +57,7 @@ void EdgeSBACam::setMeasurement(const SE3Quat& meas) {
   inverseMeasurement_ = meas.inverse();
 }
 
-void EdgeSBACam::computeError() {
+bool EdgeSBACam::evaluate(bool /*withJacobians*/) {
   const VertexCam* v1 = vertexXnRaw<0>();
   const VertexCam* v2 = vertexXnRaw<1>();
   SE3Quat delta =
@@ -68,6 +68,7 @@ void EdgeSBACam::computeError() {
   error_[3] = delta.rotation().x();
   error_[4] = delta.rotation().y();
   error_[5] = delta.rotation().z();
+  return false;
 }
 
 }  // namespace g2o

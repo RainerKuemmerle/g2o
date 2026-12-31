@@ -34,6 +34,7 @@
 #include "g2o/types/sba/g2o_types_sba_api.h"
 #include "g2o/types/sba/parameter_cameraparameters.h"
 #include "g2o/types/sba/vertex_se3_expmap.h"
+#include "g2o/types/slam3d/se3quat.h"
 #include "g2o/types/slam3d/vertex_pointxyz.h"
 
 namespace g2o {
@@ -47,11 +48,14 @@ class G2O_TYPES_SBA_API EdgeProjectPSI2UV
  public:
   EdgeProjectPSI2UV();
 
-  void computeError() override;
-  void linearizeOplus() override;
+  bool evaluate(bool withJacobians) override;
 
  protected:
   std::shared_ptr<CameraParameters> cam_;
+
+ private:
+  //! transformation from the anchor to the observing camera
+  [[nodiscard]] SE3Quat anchorToCamera() const;
 };
 
 }  // namespace g2o

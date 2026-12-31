@@ -50,10 +50,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2Offset
  public:
   EdgeSE2Offset();
 
-  void computeError() override;
-
-  // jacobian
-  // virtual void linearizeOplus();
+  bool evaluate(bool withJacobians) override;
 
   void setMeasurement(const SE2& m) override {
     measurement_ = m;

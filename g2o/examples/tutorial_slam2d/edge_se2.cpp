@@ -28,11 +28,12 @@
 
 namespace g2o::tutorial {
 
-void EdgeSE2::computeError() {
+bool EdgeSE2::evaluate(bool /*withJacobians*/) {
   const VertexSE2* v1 = vertexXnRaw<0>();
   const VertexSE2* v2 = vertexXnRaw<1>();
   SE2 delta = inverseMeasurement_ * (v1->estimate().inverse() * v2->estimate());
   error_ = delta.toVector();
+  return false;
 }
 
 void EdgeSE2::setMeasurement(const SE2& m) {

@@ -65,7 +65,7 @@ class EdgeCalib
  public:
   EdgeCalib() = default;
 
-  void computeError() override {
+  bool evaluate(bool /*withJacobians*/) override {
     const VertexSE2* laserOffset = vertexXnRaw<0>();
     const VertexBaseline* odomParams = vertexXnRaw<1>();
 
@@ -86,6 +86,7 @@ class EdgeCalib
                                         laserOffset->estimate().inverse();
     const SE2 delta = Ku_ij.inverse() * laserMotionInRobotFrame;
     error_ = delta.toVector();
+    return false;
   }
 };
 

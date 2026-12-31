@@ -59,11 +59,7 @@ class G2O_TYPES_SLAM3D_API EdgeSE3PointXYZDisparity
   EdgeSE3PointXYZDisparity();
 
   // return the error estimate as a 3-vector
-  void computeError() override;
-
-#ifdef EDGE_PROJECT_DISPARITY_ANALYTIC_JACOBIAN
-  void linearizeOplus() override;
-#endif
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 

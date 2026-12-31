@@ -43,11 +43,13 @@ class G2O_TYPES_SLAM2D_API EdgeSE2XYPrior
  public:
   EdgeSE2XYPrior() = default;
 
-  void linearizeOplus() override;
-
-  void computeError() override {
+  bool evaluate(bool withJacobians) override {
     const VertexSE2* v = vertexXnRaw<0>();
     error_ = v->estimate().translation() - measurement_;
+    if (!withJacobians) return true;
+
+    jacobianOplusXi_ << 1, 0, 0, 0, 1, 0;
+    return true;
   }
 };
 

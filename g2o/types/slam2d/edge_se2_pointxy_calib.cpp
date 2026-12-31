@@ -33,12 +33,13 @@
 
 namespace g2o {
 
-void EdgeSE2PointXYCalib::computeError() {
+bool EdgeSE2PointXYCalib::evaluate(bool /*withJacobians*/) {
   const auto* v1 = vertexXnRaw<0>();
   const auto* l2 = vertexXnRaw<1>();
   const auto* calib = vertexXnRaw<2>();
   error_ = ((v1->estimate() * calib->estimate()).inverse() * l2->estimate()) -
            measurement_;
+  return false;
 }
 
 double EdgeSE2PointXYCalib::initialEstimatePossible(

@@ -37,7 +37,7 @@ namespace g2o {
 class G2O_TYPES_SLAM2D_ADDONS_API EdgeLine2DPointXY
     : public BaseBinaryEdge<1, double, VertexLine2D, VertexPointXY> {
  public:
-  void computeError() override;
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override;
 };

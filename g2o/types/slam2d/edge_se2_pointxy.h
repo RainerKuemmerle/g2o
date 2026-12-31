@@ -47,14 +47,7 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXY
  public:
   EdgeSE2PointXY() = default;
 
-  void computeError() override {
-    const VertexSE2* v1 = vertexXnRaw<0>();
-    const VertexPointXY* l2 = vertexXnRaw<1>();
-    // v1^-1 * l2 - measurement_ evaluated with a single sin/cos pair
-    const SE2& x1 = v1->estimate();
-    const Rotation2D rotation(-x1.rotation().angle());
-    error_ = rotation * (l2->estimate() - x1.translation()) - measurement_;
-  }
+  bool evaluate(bool withJacobians) override;
 
   bool setMeasurementFromState() override {
     const VertexSE2* v1 = vertexXnRaw<0>();
@@ -70,7 +63,6 @@ class G2O_TYPES_SLAM2D_API EdgeSE2PointXY
     (void)to;
     return (from.count(vertices_[0]) == 1 ? 1.0 : -1.0);
   }
-  void linearizeOplus() override;
 };
 
 #ifdef G2O_HAVE_OPENGL

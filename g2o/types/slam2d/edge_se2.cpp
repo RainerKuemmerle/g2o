@@ -52,20 +52,28 @@ void EdgeSE2::initialEstimate(const OptimizableGraph::VertexSet& from,
     fromEdge->setEstimate(toEdge->estimate() * inverseMeasurement_);
 }
 
-void EdgeSE2::linearizeOplus() {
-  const SE2& xi = vertexXnRaw<0>()->estimate();
-  const SE2& xj = vertexXnRaw<1>()->estimate();
-
-  // The Jacobians rotate by the angle of inverseMeasurement_ * xi^-1
+bool EdgeSE2::evaluate(bool withJacobians) {
+  const SE2& x1 = vertexXnRaw<0>()->estimate();
+  const SE2& x2 = vertexXnRaw<1>()->estimate();
+  // sine and cosine of the angle of inverseMeasurement_ * x1^-1
   const double theta =
-      inverseMeasurement_.rotation().angle() - xi.rotation().angle();
+      inverseMeasurement_.rotation().angle() - x1.rotation().angle();
   const double s = std::sin(theta);
   const double c = std::cos(theta);
-  const Vector2 dt = xj.translation() - xi.translation();
+  const Vector2 dt = x2.translation() - x1.translation();
+
+  // inverseMeasurement_ * x1^-1 * x2
+  const Vector2& z = inverseMeasurement_.translation();
+  error_(0) = z.x() + (c * dt.x() - s * dt.y());
+  error_(1) = z.y() + (s * dt.x() + c * dt.y());
+  error_(2) = normalize_theta(inverseMeasurement_.rotation().angle() +
+                              x2.rotation().angle() - x1.rotation().angle());
+  if (!withJacobians) return true;
 
   jacobianOplusXi_ << -c, s, s * dt.x() + c * dt.y(), -s, -c,
       -c * dt.x() + s * dt.y(), 0, 0, -1;
   jacobianOplusXj_ << c, -s, 0, s, c, 0, 0, 0, 1;
+  return true;
 }
 
 #ifdef G2O_HAVE_OPENGL

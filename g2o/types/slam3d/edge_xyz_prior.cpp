@@ -34,12 +34,14 @@ namespace g2o {
 
 EdgeXYZPrior::EdgeXYZPrior() { information().setIdentity(); }
 
-void EdgeXYZPrior::computeError() {
+bool EdgeXYZPrior::evaluate(bool withJacobians) {
   const VertexPointXYZ* v = vertexXnRaw<0>();
   error_ = v->estimate() - measurement_;
-}
+  if (!withJacobians) return true;
 
-void EdgeXYZPrior::linearizeOplus() { jacobianOplusXi_ = Matrix3::Identity(); }
+  jacobianOplusXi_ = Matrix3::Identity();
+  return true;
+}
 
 bool EdgeXYZPrior::setMeasurementFromState() {
   const VertexPointXYZ* v = vertexXnRaw<0>();

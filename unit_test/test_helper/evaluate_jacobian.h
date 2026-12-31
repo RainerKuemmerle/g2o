@@ -36,11 +36,10 @@
 #include "eigen_matcher.h"
 #include "gmock/gmock.h"
 
-#include "g2o/core/base_binary_edge.h"
-#include "g2o/core/base_unary_edge.h"
 #include "g2o/core/base_variable_sized_edge.h"
 #include "g2o/core/eigen_types.h"
 #include "g2o/core/jacobian_workspace.h"
+#include "g2o/core/optimizable_graph.h"
 
 namespace g2o {
 
@@ -67,38 +66,7 @@ MATCHER_P2(JacobianApproxEqual, expect, prec,
 }
 }  // namespace internal
 
-template <typename EdgeType>
-void evaluateJacobianUnary(EdgeType& e, JacobianWorkspace& jacobianWorkspace,
-                           JacobianWorkspace& numericJacobianWorkspace,
-                           const EpsilonFunction& eps = internal::epsilon) {
-  numericJacobianWorkspace.updateSize(e);
-  numericJacobianWorkspace.allocate();
-  jacobianWorkspace.updateSize(e);
-  jacobianWorkspace.allocate();
-
-  // Compute the analytic Jacobian into the numeric workspace first, then take
-  // an explicit deep copy before the numeric linearization overwrites it.
-  e.BaseUnaryEdge<EdgeType::kDimension, typename EdgeType::Measurement,
-                  typename EdgeType::VertexXiType>::
-      linearizeOplus(numericJacobianWorkspace);
-  const int numElems =
-      EdgeType::kDimension * EdgeType::VertexXiType::kDimension;
-  std::copy_n(numericJacobianWorkspace.workspaceForVertex(0), numElems,
-              jacobianWorkspace.workspaceForVertex(0));
-
-  // compute the numeric Jacobian into the numericJacobianWorkspace workspace as
-  // setup by the previous call
-  e.BaseUnaryEdge<EdgeType::kDimension, typename EdgeType::Measurement,
-                  typename EdgeType::VertexXiType>::linearizeOplus();
-
-  // compare the Jacobians
-  VectorX::ConstMapType n(numericJacobianWorkspace.workspaceForVertex(0),
-                          numElems);
-  VectorX::ConstMapType a(jacobianWorkspace.workspaceForVertex(0), numElems);
-  EXPECT_THAT(internal::print_wrap(a),
-              internal::JacobianApproxEqual(internal::print_wrap(n), eps));
-}
-
+//! compare the Jacobians of an edge with the numeric ones
 template <typename EdgeType>
 void evaluateJacobian(EdgeType& e, JacobianWorkspace& jacobianWorkspace,
                       JacobianWorkspace& numericJacobianWorkspace,
@@ -110,35 +78,38 @@ void evaluateJacobian(EdgeType& e, JacobianWorkspace& jacobianWorkspace,
 
   // Compute the analytic Jacobian into the numeric workspace first, then take
   // an explicit deep copy before the numeric linearization overwrites it.
-  e.BaseBinaryEdge<EdgeType::kDimension, typename EdgeType::Measurement,
-                   typename EdgeType::VertexXiType,
-                   typename EdgeType::VertexXjType>::
-      linearizeOplus(numericJacobianWorkspace);
-  for (int i = 0; i < 2; ++i) {
-    const int numElems =
-        EdgeType::kDimension * (i == 0 ? EdgeType::VertexXiType::kDimension
-                                       : EdgeType::VertexXjType::kDimension);
-    std::copy_n(numericJacobianWorkspace.workspaceForVertex(i), numElems,
+  e.linearizeOplus(numericJacobianWorkspace);
+  const int numVertices = static_cast<int>(e.vertices().size());
+  const auto numElems = [&e](int i) {
+    return e.dimension() *
+           static_cast<const OptimizableGraph::Vertex*>(e.vertices()[i].get())
+               ->dimension();
+  };
+  for (int i = 0; i < numVertices; ++i)
+    std::copy_n(numericJacobianWorkspace.workspaceForVertex(i), numElems(i),
                 jacobianWorkspace.workspaceForVertex(i));
-  }
 
   // compute the numeric Jacobian into the numericJacobianWorkspace workspace as
   // setup by the previous call
-  e.BaseBinaryEdge<EdgeType::kDimension, typename EdgeType::Measurement,
-                   typename EdgeType::VertexXiType,
-                   typename EdgeType::VertexXjType>::linearizeOplus();
+  e.computeNumericJacobians();
 
-  // compare the two Jacobians
-  for (int i = 0; i < 2; ++i) {
-    int numElems = EdgeType::kDimension;
-    numElems *= i == 0 ? EdgeType::VertexXiType::kDimension
-                       : EdgeType::VertexXjType::kDimension;
+  // compare the Jacobians
+  for (int i = 0; i < numVertices; ++i) {
     VectorX::ConstMapType n(numericJacobianWorkspace.workspaceForVertex(i),
-                            numElems);
-    VectorX::ConstMapType a(jacobianWorkspace.workspaceForVertex(i), numElems);
+                            numElems(i));
+    VectorX::ConstMapType a(jacobianWorkspace.workspaceForVertex(i),
+                            numElems(i));
     EXPECT_THAT(internal::print_wrap(a),
-                internal::JacobianApproxEqual(internal::print_wrap(n), eps));
+                internal::JacobianApproxEqual(internal::print_wrap(n), eps))
+        << "vertex " << i;
   }
+}
+
+template <typename EdgeType>
+void evaluateJacobianUnary(EdgeType& e, JacobianWorkspace& jacobianWorkspace,
+                           JacobianWorkspace& numericJacobianWorkspace,
+                           const EpsilonFunction& eps = internal::epsilon) {
+  evaluateJacobian(e, jacobianWorkspace, numericJacobianWorkspace, eps);
 }
 
 template <int D, typename E>
@@ -161,7 +132,7 @@ void evaluateJacobianVariable(BaseVariableSizedEdge<D, E>& e,
     analytic.emplace_back(e.jacobian(i));
 
   // compute the numeric Jacobians into the mapped workspace
-  e.BaseVariableSizedEdge<D, E>::linearizeOplus();
+  e.computeNumericJacobians();
 
   for (std::size_t i = 0; i < e.vertices().size(); ++i) {
     const MatrixX numeric = e.jacobian(i);

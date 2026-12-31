@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cassert>
 #include <type_traits>
+#include <utility>
 
 #include "g2o/autodiff/autodiff.h"
 #include "g2o/core/eigen_types.h"
@@ -111,9 +112,8 @@ class EstimateAccessor {
  * functor to access the estimate pointer by the getEstimateData() function
  * that can be implemented in vertex types. Downside is that we have to
  * buffer the data.
- * In such a case, Edge::computeError is most likely implemented on own types
- * and Edge::operator() has to be re-implemented consuming pointers to obtain
- * the error for linearizing.
+ * In such a case, Edge::operator() has to consume pointers to the buffered
+ * data to compute the error.
  * See the implementation of EdgeSE2AD in unit_test/general/auto_diff.cpp
  */
 template <typename Edge>
@@ -193,9 +193,8 @@ class EstimateAccessorGet {
  * 2. Integrate the operator():
  *    To this end, we provide the macro "G2O_MAKE_AUTO_AD_FUNCTIONS" which you
  *    can include into the public section of your edge class. See below for the
- *    macro. If you use the macro, you do not need to implement computeError()
- *    and linearizeOPlus() in your edge. Both methods will be ready for
- *    integration into the g2o framework. You may, however, decide against the
+ *    macro. If you use the macro, you do not need to implement evaluate() in
+ *    your edge. You may, however, decide against the
  *    macro and provide the implementation on your own if this suits your edge
  *    class better.
  *
@@ -220,8 +219,7 @@ class EstimateAccessorGet {
  *       error[1] = v2_est[2] + v1_est[2];
  *       return true;
  *     }
- *     G2O_MAKE_AUTO_AD_FUNCTIONS  // Implements computeError() and
- * linearizeOplus()
+ *     G2O_MAKE_AUTO_AD_FUNCTIONS  // Implements evaluate()
  *   };
  *
  * MORE INFORMATION:
@@ -245,28 +243,28 @@ class AutoDifferentiation {
                                  ? Eigen::ColMajor
                                  : Eigen::RowMajor>;
 
-  //! helper for computing the error based on the functor in the edge
-  static void computeError(Edge* that) {
-    static_assert(Edge::kDimension > 0,
-                  "Dynamically sized edges are not supported");
-    computeErrorNs(that, std::make_index_sequence<Edge::kNrOfVertices>());
-  }
-
   /**
-   * Linearize (compute the Jacobians) for the given edge.
-   * Stores the Jacobians in the members of the edge.
-   * A vertex that is fixed will obtain a Jacobian with all elements set to
-   * zero. In the particular case that all vertices are fixed, we terminate
-   * early and do not start evaluation of the Jacobian.
+   * Evaluate the edge, i.e., implement OptimizableGraph::Edge::evaluate().
+   *
+   * Without Jacobians, the functor in the edge is called with double. With
+   * Jacobians, the error is a by-product of the differentiation. A vertex that
+   * is fixed obtains a Jacobian with all elements set to zero. If all vertices
+   * are fixed, or the differentiation fails, the error is evaluated on its own
+   * and the Jacobians are zero.
    */
-  static void linearize(Edge* that) {
+  static bool evaluate(Edge* that, bool withJacobians) {
     static_assert(Edge::kDimension > 0,
                   "Dynamically sized edges are not supported");
-    if (!that->ensureJacobiansMapped()) return;
-    linearizeOplusNs(that, std::make_index_sequence<Edge::kNrOfVertices>());
+    constexpr auto kVertices = std::make_index_sequence<Edge::kNrOfVertices>();
+    if (!withJacobians) {
+      computeErrorNs(that, kVertices);
+      return true;
+    }
+    if (!that->ensureJacobiansMapped()) return false;
+    if (!linearizeOplusNs(that, kVertices)) computeErrorNs(that, kVertices);
+    return true;
   }
 
- protected:
   //! packed version to call the functor that evaluates the error function
   template <std::size_t... Ints>
   static void computeErrorNs(Edge* that, std::index_sequence<Ints...>) {
@@ -279,16 +277,17 @@ class AutoDifferentiation {
 
   /**
    * packed version of the code to linearize using AD
+   * @return false if the error has not been computed
    */
   template <std::size_t... Ints>
-  static void linearizeOplusNs(Edge* that, std::index_sequence<Ints...>) {
+  static bool linearizeOplusNs(Edge* that, std::index_sequence<Ints...>) {
     static_assert(
         std::min({Edge::template VertexXnType<Ints>::kDimension...}) > 0,
         "Dynamically sized vertices are not supported");
     // all vertices are fixed, no need to compute anything here
     if (that->allVerticesFixed()) {
       (void(that->template jacobianOplusXn<Ints>().setZero()), ...);
-      return;
+      return false;
     }
 
     // tuple containing the Jacobians
@@ -311,18 +310,17 @@ class AutoDifferentiation {
             ? nullptr
             : const_cast<double*>(std::get<Ints>(ad_jacobians).data())...};
     // Calls the automatic differentiation for evaluation of the Jacobians.
-    double errorValue[Edge::kDimension];
     using AutoDiffDims = ceres::internal::StaticParameterDims<
         Edge::template VertexXnType<Ints>::kDimension...>;
     bool diffState =
         ceres::internal::AutoDifferentiate<Edge::kDimension, AutoDiffDims, Edge,
                                            double>(
-            *that, parameters, Edge::kDimension, errorValue, jacobians);
+            *that, parameters, Edge::kDimension, that->errorData(), jacobians);
 
     assert(diffState && "Error during Automatic Differentiation");
     if (!diffState) {  // something went wrong during AD
       (void(std::get<Ints>(ad_jacobians).setZero()), ...);
-      return;
+      return false;
     }
     // copy over the Jacobians (convert row-major -> column-major) for non-fixed
     // vertices
@@ -332,6 +330,7 @@ class AutoDifferentiation {
                         std::get<Ints>(ad_jacobians)),
                  0)),
      ...);
+    return true;
   }
 
   //! helper function to perform a = b
@@ -345,46 +344,25 @@ class AutoDifferentiation {
 
 }  // namespace g2o
 
-// helper macros for fine-grained integration into own types
-#define G2O_MAKE_AUTO_AD_COMPUTEERROR                                  \
-  void computeError() override {                                       \
-    g2o::AutoDifferentiation<                                          \
-        std::remove_reference_t<decltype(*this)>>::computeError(this); \
-  }
-#define G2O_MAKE_AUTO_AD_LINEARIZEOPLUS                             \
-  void linearizeOplus() override {                                  \
-    g2o::AutoDifferentiation<                                       \
-        std::remove_reference_t<decltype(*this)>>::linearize(this); \
+/**
+ * Helper macro for easy integration into own types, implements evaluate()
+ */
+#define G2O_MAKE_AUTO_AD_FUNCTIONS                                          \
+  bool evaluate(bool withJacobians) override {                              \
+    return g2o::AutoDifferentiation<                                        \
+        std::remove_reference_t<decltype(*this)>>::evaluate(this,           \
+                                                            withJacobians); \
   }
 
 /**
- * Helper macro for easy integration into own types
+ * As G2O_MAKE_AUTO_AD_FUNCTIONS, but using EstimateAccessorGet
  */
-#define G2O_MAKE_AUTO_AD_FUNCTIONS \
-  G2O_MAKE_AUTO_AD_COMPUTEERROR    \
-  G2O_MAKE_AUTO_AD_LINEARIZEOPLUS
-
-// helper macros for fine-grained integration into own types using
-// EstimateAccessorGet
-#define G2O_MAKE_AUTO_AD_COMPUTEERROR_BY_GET                               \
-  void computeError() override {                                           \
-    using EdgeType = std::remove_reference_t<decltype(*this)>;             \
-    g2o::AutoDifferentiation<                                              \
-        EdgeType, g2o::EstimateAccessorGet<EdgeType>>::computeError(this); \
+#define G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET                                   \
+  bool evaluate(bool withJacobians) override {                              \
+    using EdgeType = std::remove_reference_t<decltype(*this)>;              \
+    return g2o::AutoDifferentiation<                                        \
+        EdgeType,                                                           \
+        g2o::EstimateAccessorGet<EdgeType>>::evaluate(this, withJacobians); \
   }
-
-#define G2O_MAKE_AUTO_AD_LINEARIZEOPLUS_BY_GET                          \
-  void linearizeOplus() override {                                      \
-    using EdgeType = std::remove_reference_t<decltype(*this)>;          \
-    g2o::AutoDifferentiation<                                           \
-        EdgeType, g2o::EstimateAccessorGet<EdgeType>>::linearize(this); \
-  }
-
-/**
- * Helper macro for easy integration into own types
- */
-#define G2O_MAKE_AUTO_AD_FUNCTIONS_BY_GET \
-  G2O_MAKE_AUTO_AD_COMPUTEERROR_BY_GET    \
-  G2O_MAKE_AUTO_AD_LINEARIZEOPLUS_BY_GET
 
 #endif

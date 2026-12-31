@@ -1,5 +1,6 @@
 set(UNITTEST_SLAM3D_SRC
   jacobians_slam3d.cpp
+  evaluate_slam3d.cpp
   mappings_slam3d.cpp
   orthogonal_matrix.cpp
   optimization_slam3d.cpp

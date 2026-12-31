@@ -608,27 +608,24 @@ These classes are \verb+BaseVertex+ and \verb+BaseUnaryEdge+,
 \item \verb+BaseUnaryEdge<D, E, VertexXi>+ is a template class to
   model a unary hyper-edge, which can be used to represent a prior.
   It is a thin wrapper around \verb+BaseFixedSizedEdge<D, E, VertexXi>+
-  and provides a default implementation of \verb+linearizeOplus()+
-  that computes numeric Jacobians. The derived class should implement
-  \verb+computeError()+ to store the current residual in the edge's
-  \verb+error_+ vector.
+  and computes numeric Jacobians if needed. The derived class implements
+  \verb+evaluate()+, which stores the current residual in the edge's
+  \verb+error_+ vector and, if requested, the analytic Jacobians.
 
 \item \verb+BaseBinaryEdge<D, E, VertexXi, VertexXj>+ is a template class
   that models a binary constraint, namely an error function in the form
   $\be_k(\bx_{k_1}, \bx_{k_2})$. It is a thin wrapper around
   \verb+BaseFixedSizedEdge<D, E, VertexXi, VertexXj>+, and it similarly
-  implements numeric Jacobians via a default \verb+linearizeOplus()+
-  method if the derived class does not override it. The derived class
-  should implement \verb+computeError()+.
+  computes numeric Jacobians if \verb+evaluate()+ of the derived class
+  does not provide them.
 
 \item \verb+BaseMultiEdge<D, E>+ is a template alias for
   \verb+BaseVariableSizedEdge<D, E>+, and it models a constraint that
   connects an arbitrary number of vertices. It requires the measurement
   type and dimension as template parameters, and the concrete edge
   implementation must resize the connected vertices appropriately.
-  This class also provides a default numeric \verb+linearizeOplus()+
-  implementation and expects \verb+computeError()+ to populate the
-  edge's \verb+error_+ vector.
+  This class also computes numeric Jacobians if needed and expects
+  \verb+evaluate()+ to populate the edge's \verb+error_+ vector.
 \end{description}
 
 \subsubsection{TypeTraits and automatic data conversion}
@@ -733,7 +730,8 @@ setting the \verb+_fixed+ attribute of a vertex.
 \subsubsection{Compute error\label{sec:error}}
 The \verb+computeActiveErrors()+ function takes the current estimate of
 the active vertices and for each active edge calls
-\verb+computeError()+ for computing the current error vector. Using
+\verb+computeError()+, i.e., \verb+evaluate(false)+, for computing the
+current error vector. Using
 the base edge classes described in Section~\ref{sec:representation},
 the error should be cached in the edge's \verb+error_+ vector.
 
@@ -743,11 +741,11 @@ as described in Section~\ref{sec:robust_kernel}.
 
 \subsubsection{Linearizing the system}
 Each active edge is linearized by calling its
-\verb+linearizeOplus()+ function. Again the Jacobians can be cached by
-member variables provided by the templatized base classes described in
-Section~\ref{sec:representation}. If the \verb+linearizeOplus()+
-function is not re-implemented the Jacobian will be computed
-numerically as follows:
+\verb+evaluate(true)+ function, which computes the error along with the
+Jacobians. Again the Jacobians can be cached by member variables
+provided by the templatized base classes described in
+Section~\ref{sec:representation}. If \verb+evaluate()+ returns
+\verb+false+, the Jacobian is computed numerically as follows:
 \begin{eqnarray}
   \tilde \bJ_k^{\bullet l} = \frac{1}{2\delta} \left(
   \be_k (\bx_k \boxplus \delta\mathbf{1}_l)
@@ -1404,18 +1402,18 @@ To represent an odometry edge (see Listing~\ref{lst:edgese2}) that
 connects two \verb+VertexSE2+, we need to extend \verb+BaseBinaryEdge<>+
 using the types of the connected vertices in the template parameter list.
 The order of the vertex types is significant: the first vertex is index
-0 and the second vertex is index 1. Inside \verb+computeError()+, these
+0 and the second vertex is index 1. Inside \verb+evaluate()+, these
 vertices can be accessed explicitly via \verb+vertexXnRaw<0>()+ and
 \verb+vertexXnRaw<1>()+.
 
 The measurement itself is represented by an \verb+SE2+ of dimension 3
 and stored in \verb+measurement_+. The edge should override
-\verb+computeError()+ to fill \verb+error_+ with a 3D residual vector.
+\verb+evaluate()+ to fill \verb+error_+ with a 3D residual vector.
 Again, the read and write functions can be looked up in the code.
 Now we are done with this edge. The Jacobians are computed numerically
-by \gopt{}. However, if you want to speed up execution after everything
-works, you can override \verb+linearizeOplus()+ and provide analytic
-Jacobians.
+by \gopt{}, since \verb+evaluate()+ returns \verb+false+. However, if you
+want to speed up execution after everything works, you can provide analytic
+Jacobians if \verb+withJacobians+ is set and return \verb+true+.
 
 \begin{lstlisting}[float,label=lst:edgese2,caption=\text{Edge connecting two
   robot poses, for example, the odometry of the robot.}]
@@ -1424,12 +1422,13 @@ class EdgeSE2 : public BaseBinaryEdge<3, SE2, VertexSE2, VertexSE2>
   public:
     EdgeSE2();
 
-    void computeError() override
+    bool evaluate(bool withJacobians) override
     {
       const VertexSE2* v1 = vertexXnRaw<0>();
       const VertexSE2* v2 = vertexXnRaw<1>();
       SE2 delta = inverseMeasurement_ * (v1->estimate().inverse() * v2->estimate());
       error_ = delta.toVector();
+      return false; // numeric Jacobians
     }
 
 };
@@ -1450,10 +1449,11 @@ class EdgeSE2PointXY : public BaseBinaryEdge<2, Eigen::Vector2d, VertexSE2, Vert
   public:
     EdgeSE2PointXY();
 
-    void computeError() override
+    bool evaluate(bool withJacobians) override
     {
       const VertexPointXY* l2 = vertexXnRaw<1>();
       error_ = (sensorCache_->w2n() * l2->estimate()) - measurement_;
+      return false; // numeric Jacobians
     }
 
 };

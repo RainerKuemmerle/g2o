@@ -69,7 +69,11 @@ class G2O_CORE_API Solver {
   virtual bool updateStructure(const HyperGraph::VertexContainer& vset,
                                const HyperGraph::EdgeSet& edges) = 0;
   /**
-   * build the current system
+   * build the current system. The errors of the active edges are evaluated
+   * along with their Jacobians, afterwards they belong to the current
+   * estimates, i.e., the caller does not need to compute them before. An
+   * implementation has to run the compute error actions of the optimizer
+   * before, see SparseOptimizer::performComputeErrorActions().
    */
   virtual bool buildSystem() = 0;
 

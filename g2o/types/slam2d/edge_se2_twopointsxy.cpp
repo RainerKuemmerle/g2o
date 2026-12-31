@@ -35,7 +35,7 @@
 
 namespace g2o {
 
-void EdgeSE2TwoPointsXY::computeError() {
+bool EdgeSE2TwoPointsXY::evaluate(bool /*withJacobians*/) {
   auto* pose = vertexXnRaw<0>();
   auto* xy1 = vertexXnRaw<1>();
   auto* xy2 = vertexXnRaw<2>();
@@ -47,6 +47,7 @@ void EdgeSE2TwoPointsXY::computeError() {
   error_[1] = m1[1] - measurement_[1];
   error_[2] = m2[0] - measurement_[2];
   error_[3] = m2[1] - measurement_[3];
+  return false;
 }
 
 void EdgeSE2TwoPointsXY::initialEstimate(

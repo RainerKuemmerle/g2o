@@ -31,7 +31,7 @@
 
 namespace g2o {
 
-void EdgeSE2Segment2D::computeError() {
+bool EdgeSE2Segment2D::evaluate(bool /*withJacobians*/) {
   const VertexSE2* v1 = vertexXnRaw<0>();
   const VertexSegment2D* l2 = vertexXnRaw<1>();
   Eigen::Map<Vector2> error1(&error_(0));
@@ -40,6 +40,7 @@ void EdgeSE2Segment2D::computeError() {
   error1 = (iEst * l2->estimateP1());
   error2 = (iEst * l2->estimateP2());
   error_ = error_ - measurement_;
+  return false;
 }
 
 bool EdgeSE2Segment2D::setMeasurementFromState() {

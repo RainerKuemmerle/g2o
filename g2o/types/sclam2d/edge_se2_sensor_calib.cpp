@@ -35,7 +35,7 @@
 #endif
 namespace g2o {
 
-void EdgeSE2SensorCalib::computeError() {
+bool EdgeSE2SensorCalib::evaluate(bool /*withJacobians*/) {
   const VertexSE2* v1 = vertexXnRaw<0>();
   const VertexSE2* v2 = vertexXnRaw<1>();
   const VertexSE2* laserOffset = vertexXnRaw<2>();
@@ -44,6 +44,7 @@ void EdgeSE2SensorCalib::computeError() {
   SE2 delta = inverseMeasurement_ * ((x1 * laserOffset->estimate()).inverse() *
                                      x2 * laserOffset->estimate());
   error_ = delta.toVector();
+  return false;
 }
 
 void EdgeSE2SensorCalib::setMeasurement(const SE2& m) {
