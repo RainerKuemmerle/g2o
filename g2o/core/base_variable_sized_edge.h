@@ -169,7 +169,7 @@ template <int D, typename E>
 void BaseVariableSizedEdge<D, E>::linearizeOplus(
     JacobianWorkspace& jacobianWorkspace) {
   mapJacobians(jacobianWorkspace);
-  if (!this->evaluate(true)) computeNumericJacobians();
+  if (!this->evaluateWithLock(true)) computeNumericJacobians();
 }
 
 template <int D, typename E>
@@ -190,7 +190,7 @@ void BaseVariableSizedEdge<D, E>::linearizeAndConstructQuadraticForm(
   const internal::ScopeExit release(
       [this] { BaseVariableSizedEdge::releaseJacobians(); });
   mapJacobians(jacobianWorkspace);
-  if (!this->evaluate(true)) computeNumericJacobians();
+  if (!this->evaluateWithLock(true)) computeNumericJacobians();
   BaseVariableSizedEdge::constructQuadraticForm();  // no virtual call
 }
 
@@ -219,6 +219,7 @@ bool BaseVariableSizedEdge<D, E>::ensureJacobiansMapped() {
 template <int D, typename E>
 void BaseVariableSizedEdge<D, E>::computeNumericJacobians() {
   if (!ensureJacobiansMapped()) return;
+  const internal::EdgeVerticesLock verticesLock(*this);
   constexpr double kDelta = cst(1e-9);
   constexpr double kScalar = 1 / (2 * kDelta);
   ErrorVector errorBak;
@@ -234,7 +235,6 @@ void BaseVariableSizedEdge<D, E>::computeNumericJacobians() {
       continue;
     }
 
-    internal::QuadraticFormLock lck(*vi);
     const int vi_dim = vi->dimension();
     assert(vi_dim >= 0);
 
@@ -327,7 +327,7 @@ void BaseVariableSizedEdge<D, E>::computeQuadraticForm(
 
     // ii block in the hessian
     {
-      internal::QuadraticFormLock lck(*from);
+      internal::VertexLock lck(*from);
       fromMap.noalias() += AtO * A;
       fromB.noalias() += A.transpose() * weightedError;
     }
@@ -337,7 +337,7 @@ void BaseVariableSizedEdge<D, E>::computeQuadraticForm(
       OptimizableGraph::Vertex* to = vertexRaw(j);
       if (to->fixed()) continue;
 
-      internal::QuadraticFormLock lck(*to);
+      internal::VertexLock lck(*to);
       const JacobianType& B = jacobianOplus_[j];
       const int idx = internal::pair_to_index(i, j);
       assert(idx < (int)hessian_.size());

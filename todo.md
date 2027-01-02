@@ -1,6 +1,6 @@
 [ ] EdgeSE2PointXYOffset ignores the offset of the sensor in the error and in setMeasurementFromState() (w2lMatrix() instead of w2nMatrix()), only the Jacobian with respect to the angle considers its rotation. Test it with a rotated offset
 [ ] EdgeSim3: the analytic Jacobian enabled by G2O_SIM3_JACOBIAN does not compile (_jacobianOplusXi), fix and test it or remove it
-[ ] OpenMP: computeNumericJacobians() shifts the estimates of vertices while other threads evaluate edges connected to the same vertices
+[x] OpenMP: computeNumericJacobians() shifts the estimates of vertices while other threads evaluate edges connected to the same vertices
 [ ] IMU preintegration types
 [ ] constraints: bounds on variables, hard equality / inequality constraints
 [ ] graduated non-convexity: annealing schedule for the robust kernels

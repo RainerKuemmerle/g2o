@@ -1,10 +1,14 @@
 // g2o - General Graph Optimization
 // All rights reserved.
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -36,6 +40,46 @@ class NumericEdge : public g2o::BaseBinaryEdge<3, g2o::Vector3, g2o::VertexSE2,
     error_ = vertexXnRaw<1>()->estimate().toVector() -
              vertexXnRaw<0>()->estimate().toVector() - measurement_;
     return false;
+  }
+};
+
+#ifdef G2O_OPENMP
+class CoordinatedEdge : public NumericEdge {
+ public:
+  bool evaluate(bool withJacobians) override {
+    const bool result = NumericEdge::evaluate(withJacobians);
+    if (entered) {
+      ++*entered;
+      while (wait && *wait) std::this_thread::yield();
+    }
+    return result;
+  }
+
+  std::atomic<int>* entered = nullptr;
+  std::atomic<bool>* wait = nullptr;
+};
+
+template <typename Predicate>
+bool waitFor(Predicate predicate) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!predicate() && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  return predicate();
+}
+#endif
+
+//! evaluates itself again, which must not wait for its own locks
+template <typename Base>
+class NumericWithinEvaluate : public Base {
+ public:
+  bool evaluate(bool withJacobians) override {
+    Base::evaluate(false);
+    if (!withJacobians) return true;
+    this->computeError();
+    this->computeNumericJacobians();
+    return true;
   }
 };
 
@@ -188,6 +232,140 @@ TEST(Evaluate, NumericJacobianVariableSized) {
   e->setMeasurement(g2o::Vector3::Random());
   expectConsistentEvaluationForFixed(*e, false);
 }
+
+TEST(Evaluate, NumericJacobianWithinEvaluate) {
+  auto e = makeEdge<NumericWithinEvaluate<NumericEdge>>();
+  e->setMeasurement(g2o::Vector3::Random());
+  e->computeJacobians();
+  EXPECT_TRUE(e->jacobian(0).isApprox(-g2o::MatrixX::Identity(3, 3), 1e-5));
+  EXPECT_TRUE(e->jacobian(1).isApprox(g2o::MatrixX::Identity(3, 3), 1e-5));
+
+  auto variable =
+      makeVariableEdge<NumericWithinEvaluate<NumericVariableEdge>>();
+  variable->setMeasurement(g2o::Vector3::Random());
+  variable->computeJacobians();
+  EXPECT_TRUE(
+      variable->jacobian(2).isApprox(g2o::MatrixX::Identity(3, 3), 1e-5));
+}
+
+#ifdef G2O_OPENMP
+TEST(Evaluate, VertexLockBlocksReadersDuringNumericJacobian) {
+  auto shared = makeVertex(0);
+  auto writer = makeEdge<CoordinatedEdge>();
+  auto reader = makeEdge<CoordinatedEdge>();
+  writer->setVertex(0, shared);
+  reader->setVertex(0, shared);
+
+  std::atomic<int> writerEntered{0};
+  std::atomic<bool> writerWait{true};
+  writer->entered = &writerEntered;
+  writer->wait = &writerWait;
+
+  std::atomic<int> readerEntered{0};
+  reader->entered = &readerEntered;
+
+  auto numeric = std::async(std::launch::async,
+                            [&writer] { writer->computeNumericJacobians(); });
+  const bool writerPaused = waitFor([&writerEntered] {
+    return writerEntered.load(std::memory_order_relaxed) > 0;
+  });
+  auto observation =
+      std::async(std::launch::async, [&reader] { reader->computeError(); });
+  const bool observationBlocked =
+      observation.wait_for(std::chrono::milliseconds(50)) ==
+      std::future_status::timeout;
+
+  writerWait = false;
+  numeric.get();
+  observation.get();
+
+  EXPECT_TRUE(writerPaused);
+  EXPECT_TRUE(observationBlocked);
+  EXPECT_EQ(readerEntered, 1);
+}
+
+TEST(Evaluate, VertexLockAllowsConcurrentReaders) {
+  auto shared = makeVertex(0);
+  auto first = makeEdge<CoordinatedEdge>();
+  auto second = makeEdge<CoordinatedEdge>();
+  first->setVertex(0, shared);
+  second->setVertex(0, shared);
+
+  std::atomic<int> entered{0};
+  std::atomic<bool> wait{true};
+  first->entered = second->entered = &entered;
+  first->wait = second->wait = &wait;
+
+  auto firstRead =
+      std::async(std::launch::async, [&first] { first->computeError(); });
+  auto secondRead =
+      std::async(std::launch::async, [&second] { second->computeError(); });
+  const bool concurrent = waitFor(
+      [&entered] { return entered.load(std::memory_order_relaxed) == 2; });
+
+  wait = false;
+  firstRead.get();
+  secondRead.get();
+
+  EXPECT_TRUE(concurrent);
+}
+
+TEST(Evaluate, VertexLockIgnoresFixedVertices) {
+  auto shared = makeVertex(0);
+  shared->setFixed(true);
+  auto first = makeEdge<CoordinatedEdge>();
+  auto second = makeEdge<CoordinatedEdge>();
+  first->setVertex(0, shared);
+  second->setVertex(0, shared);
+
+  std::atomic<int> firstEntered{0};
+  std::atomic<int> secondEntered{0};
+  std::atomic<bool> wait{true};
+  first->entered = &firstEntered;
+  second->entered = &secondEntered;
+  first->wait = second->wait = &wait;
+
+  auto firstNumeric = std::async(
+      std::launch::async, [&first] { first->computeNumericJacobians(); });
+  auto secondNumeric = std::async(
+      std::launch::async, [&second] { second->computeNumericJacobians(); });
+  const bool concurrent = waitFor([&firstEntered, &secondEntered] {
+    return firstEntered == 1 && secondEntered == 1;
+  });
+
+  wait = false;
+  firstNumeric.get();
+  secondNumeric.get();
+
+  EXPECT_TRUE(concurrent);
+}
+
+TEST(Evaluate, LinearizeConnectedEdgesInParallel) {
+  auto v0 = makeVertex(0);
+  auto v1 = makeVertex(1);
+  // returns how often the error was computed from a shifted estimate
+  const auto linearize = [&v0, &v1](bool swapVertices) {
+    NumericEdge e;
+    e.setMeasurement(g2o::Vector3::Zero());
+    e.setVertex(0, swapVertices ? v1 : v0);
+    e.setVertex(1, swapVertices ? v0 : v1);
+    e.computeError();
+    const g2o::Vector3 expected = e.error();
+    int wrong = 0;
+    for (int i = 0; i < 5000; ++i) {
+      e.computeJacobians();
+      if (e.error() != expected) ++wrong;
+      e.computeError();
+      if (e.error() != expected) ++wrong;
+    }
+    return wrong;
+  };
+  auto first = std::async(std::launch::async, linearize, false);
+  auto second = std::async(std::launch::async, linearize, true);
+  EXPECT_EQ(first.get(), 0);
+  EXPECT_EQ(second.get(), 0);
+}
+#endif
 
 TEST(Evaluate, ErrorIsValidAfterLinearization) {
   auto e = makeEdge<NumericEdge>();

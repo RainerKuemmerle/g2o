@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cassert>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -63,6 +64,33 @@ namespace g2o {
 
 namespace {
 std::once_flag calledMultiThreadInit;
+
+#ifdef G2O_OPENMP
+template <bool Reverse, typename VertexContainer, typename Function>
+void forEachVertexInLockOrder(const VertexContainer& vertices,
+                              Function function) {
+  OptimizableGraph::Vertex* previous = nullptr;
+  const std::less<> less;
+  while (true) {
+    OptimizableGraph::Vertex* next = nullptr;
+    for (const auto& abstractVertex : vertices) {
+      auto* vertex =
+          static_cast<OptimizableGraph::Vertex*>(abstractVertex.get());
+      if (!vertex || vertex->fixed()) continue;
+      if constexpr (Reverse) {
+        if (previous && !less(vertex, previous)) continue;
+        if (!next || less(next, vertex)) next = vertex;
+      } else {
+        if (previous && !less(previous, vertex)) continue;
+        if (!next || less(vertex, next)) next = vertex;
+      }
+    }
+    if (!next) return;
+    function(*next);
+    previous = next;
+  }
+}
+#endif
 
 void initThreading() {
 #if (defined G2O_OPENMP) && EIGEN_VERSION_AT_LEAST(3, 1, 0)
@@ -162,6 +190,57 @@ void OptimizableGraph::Edge::linearizeAndConstructQuadraticForm(
   const internal::ScopeExit release([this] { releaseJacobians(); });
   linearizeOplus(jacobianWorkspace);
   constructQuadraticForm();
+}
+
+#ifdef G2O_OPENMP
+bool OptimizableGraph::Edge::evaluateWithLock(bool withJacobians) {
+  if (vertexLockMode_ != VertexLockMode::kNone) return evaluate(withJacobians);
+  switchVertexLock(VertexLockMode::kShared);
+  const internal::ScopeExit unlock(
+      [this] { switchVertexLock(VertexLockMode::kNone); });
+  return evaluate(withJacobians);
+}
+
+OptimizableGraph::Edge::VertexLockMode OptimizableGraph::Edge::switchVertexLock(
+    VertexLockMode mode) {
+  const VertexLockMode previous = vertexLockMode_;
+  if (mode == previous) return previous;
+  if (previous == VertexLockMode::kShared) unlockShared();
+  if (previous == VertexLockMode::kExclusive) unlock();
+  if (mode == VertexLockMode::kShared) lockShared();
+  if (mode == VertexLockMode::kExclusive) lock();
+  vertexLockMode_ = mode;
+  return previous;
+}
+#endif
+
+void OptimizableGraph::Edge::lock() {
+#ifdef G2O_OPENMP
+  forEachVertexInLockOrder<false>(
+      vertices_, [](OptimizableGraph::Vertex& vertex) { vertex.lock(); });
+#endif
+}
+
+void OptimizableGraph::Edge::unlock() {
+#ifdef G2O_OPENMP
+  forEachVertexInLockOrder<true>(
+      vertices_, [](OptimizableGraph::Vertex& vertex) { vertex.unlock(); });
+#endif
+}
+
+void OptimizableGraph::Edge::lockShared() {
+#ifdef G2O_OPENMP
+  forEachVertexInLockOrder<false>(
+      vertices_, [](OptimizableGraph::Vertex& vertex) { vertex.lockShared(); });
+#endif
+}
+
+void OptimizableGraph::Edge::unlockShared() {
+#ifdef G2O_OPENMP
+  forEachVertexInLockOrder<true>(
+      vertices_,
+      [](OptimizableGraph::Vertex& vertex) { vertex.unlockShared(); });
+#endif
 }
 
 void OptimizableGraph::Edge::computeJacobians() {

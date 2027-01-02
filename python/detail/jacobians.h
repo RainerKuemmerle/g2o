@@ -17,6 +17,7 @@ inline void checkComplete(const OptimizableGraph::Edge& edge) {
 //! compute_jacobians() which raises instead of silently doing nothing
 inline void computeJacobians(OptimizableGraph::Edge& edge) {
   checkComplete(edge);
+  const py::gil_scoped_release release;  // waits for locks of the vertices
   edge.computeJacobians();
 }
 

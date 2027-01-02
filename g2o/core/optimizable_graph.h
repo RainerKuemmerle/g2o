@@ -397,16 +397,19 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     //! get the row of this vertex in the Hessian
     [[nodiscard]] int colInHessian() const { return colInHessian_; }
 
-    /**
-     * lock for the block of the hessian and the b vector associated with this
-     * vertex, to avoid race-conditions if multi-threaded.
-     */
-    void lockQuadraticForm() { quadraticFormMutex_.lock(); }
-    /**
-     * unlock the block of the hessian and the b vector associated with this
-     * vertex
-     */
-    void unlockQuadraticForm() { quadraticFormMutex_.unlock(); }
+    //! lock access to the vertex from concurrent optimization threads
+    void lock() { mutex_.lock(); }
+    //! unlock access to the vertex from concurrent optimization threads
+    void unlock() { mutex_.unlock(); }
+    //! lock read-only access shared with other readers
+    void lockShared() { mutex_.lockShared(); }
+    //! unlock read-only access shared with other readers
+    void unlockShared() { mutex_.unlockShared(); }
+
+    //! compatibility alias for lock()
+    void lockQuadraticForm() { lock(); }
+    //! compatibility alias for unlock()
+    void unlockQuadraticForm() { unlock(); }
 
     CacheContainer& cacheContainer();
 
@@ -416,7 +419,7 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     bool marginalized_{false};
     int dimension_;
     int colInHessian_{-1};
-    OpenMPMutex quadraticFormMutex_;
+    OpenMPReadWriteMutex mutex_;
 
     std::unique_ptr<CacheContainer> cacheContainer_{nullptr};
 
@@ -453,8 +456,46 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
      */
     virtual bool evaluate(bool withJacobians) = 0;
 
+    /**
+     * evaluate() while holding the shared lock of the vertices. Keeps the lock
+     * which is already held, if called within evaluate() of the same edge.
+     */
+#ifdef G2O_OPENMP
+    bool evaluateWithLock(bool withJacobians);
+#else
+    bool evaluateWithLock(bool withJacobians) {
+      return evaluate(withJacobians);
+    }
+#endif
+
+    /**
+     * Lock all vertices in a consistent order. Fixed vertices are skipped, as
+     * nobody modifies them. Like the other functions for locking, it does
+     * nothing without OpenMP. Do not evaluate the edge while holding the lock,
+     * evaluating locks the vertices itself.
+     */
+    void lock();
+    //! unlock all vertices in reverse order
+    void unlock();
+    //! lock all vertices in shared mode in a consistent order
+    void lockShared();
+    //! unlock all vertices in reverse order from shared mode
+    void unlockShared();
+
     //! evaluate the error of the edge only, see evaluate()
-    void computeError() { evaluate(false); }
+    void computeError() { evaluateWithLock(false); }
+
+#ifdef G2O_OPENMP
+    //! the lock of the vertices held while evaluating the edge
+    enum class VertexLockMode { kNone, kShared, kExclusive };
+
+    /**
+     * Replace the lock held while evaluating the edge. A shared lock is
+     * released before acquiring the exclusive one, upgrading could deadlock.
+     * @return the previous mode, to be restored by the caller
+     */
+    VertexLockMode switchVertexLock(VertexLockMode mode);
+#endif
 
     //! sets the measurement from an array of double
     //! @returns true on success
@@ -641,6 +682,10 @@ class G2O_CORE_API OptimizableGraph : public HyperGraph {
     int level_ = 0;
     std::shared_ptr<RobustKernel> robustKernel_ = nullptr;
     int64_t internalId_ = -1;
+#ifdef G2O_OPENMP
+    //! only accessed by the thread evaluating the edge
+    VertexLockMode vertexLockMode_ = VertexLockMode::kNone;
+#endif
 
     void resizeParameters(size_t newSize) {
       parameters_.resize(newSize, nullptr);

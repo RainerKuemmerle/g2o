@@ -318,6 +318,7 @@ class Registry {
   template <typename CLS>
   static void computeNumericJacobians(CLS& edge) {
     checkComplete(edge);
+    const py::gil_scoped_release release;  // waits for locks of the vertices
     edge.computeNumericJacobians();
   }
 
