@@ -433,7 +433,10 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::
   if (!to->fixed()) {
     const auto& B = std::get<kToId>(jacobianOplus_);
     constexpr auto kK = internal::pair_to_index(kFromId, kToId);
-    internal::VertexLock lck(*to);
+    // edges connecting the vertices in any order lock the column of the block
+    OptimizableGraph::Vertex* column = to;
+    if (hessianRowMajor_[kK]) column = vertexXnRaw<kFromId>();
+    internal::VertexLock lck(*column);
     (void)lck;
     if (hessianRowMajor_[kK]) {  // we have to write to the block as transposed
       auto& hessianTransposed = std::get<kK>(hessianTupleTransposed_);

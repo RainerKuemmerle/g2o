@@ -337,11 +337,12 @@ void BaseVariableSizedEdge<D, E>::computeQuadraticForm(
       OptimizableGraph::Vertex* to = vertexRaw(j);
       if (to->fixed()) continue;
 
-      internal::VertexLock lck(*to);
       const JacobianType& B = jacobianOplus_[j];
       const int idx = internal::pair_to_index(i, j);
       assert(idx < (int)hessian_.size());
       HessianHelper& hhelper = hessian_[idx];
+      // edges connecting the vertices in any order lock the column of the block
+      internal::VertexLock lck(hhelper.transposed ? *from : *to);
       if (hhelper.transposed) {
         // we have to write to the block as transposed
         hhelper.matrix.noalias() += B.transpose() * AtO.transpose();

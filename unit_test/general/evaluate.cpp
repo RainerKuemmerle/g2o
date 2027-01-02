@@ -365,6 +365,47 @@ TEST(Evaluate, LinearizeConnectedEdgesInParallel) {
   EXPECT_EQ(first.get(), 0);
   EXPECT_EQ(second.get(), 0);
 }
+
+//! two edges connecting the same vertices in opposite order share a block
+template <typename EdgeType>
+void expectSumInSharedHessianBlock() {
+  constexpr int kIterations = 100000;
+  auto v0 = makeVertex(0);
+  auto v1 = makeVertex(1);
+  g2o::Matrix3 h0 = g2o::Matrix3::Zero();
+  g2o::Matrix3 h1 = g2o::Matrix3::Zero();
+  g2o::Matrix3 h01 = g2o::Matrix3::Zero();
+  v0->mapHessianMemory(h0.data());
+  v1->mapHessianMemory(h1.data());
+
+  const auto construct = [&](bool swapVertices) {
+    EdgeType e;
+    e.resize(2);
+    e.setVertex(0, swapVertices ? v1 : v0);
+    e.setVertex(1, swapVertices ? v0 : v1);
+    e.setInformation(g2o::Matrix3::Identity());
+    g2o::MatrixX jacobian = g2o::MatrixX::Identity(3, 3);
+    e.setJacobian(0, jacobian);
+    e.setJacobian(1, jacobian);
+    g2o::Vector3::MapType(e.errorData()).setZero();
+    e.mapHessianMemory(h01.data(), 0, 1, swapVertices);
+    for (int i = 0; i < kIterations; ++i) e.constructQuadraticForm();
+  };
+  auto first = std::async(std::launch::async, construct, false);
+  auto second = std::async(std::launch::async, construct, true);
+  first.get();
+  second.get();
+
+  const g2o::Matrix3 expected = 2. * kIterations * g2o::Matrix3::Identity();
+  EXPECT_EQ(h0, expected);
+  EXPECT_EQ(h1, expected);
+  EXPECT_EQ(h01, expected);
+}
+
+TEST(Evaluate, ConstructSharedHessianBlockInParallel) {
+  expectSumInSharedHessianBlock<NumericEdge>();
+  expectSumInSharedHessianBlock<NumericVariableEdge>();
+}
 #endif
 
 TEST(Evaluate, ErrorIsValidAfterLinearization) {
