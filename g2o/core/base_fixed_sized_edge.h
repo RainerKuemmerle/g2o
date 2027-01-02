@@ -433,7 +433,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::
   if (!to->fixed()) {
     const auto& B = std::get<kToId>(jacobianOplus_);
     constexpr auto kK = internal::pair_to_index(kFromId, kToId);
-    internal::QuadraticFormLock lck(*to);
+    internal::VertexLock lck(*to);
     (void)lck;
     if (hessianRowMajor_[kK]) {  // we have to write to the block as transposed
       auto& hessianTransposed = std::get<kK>(hessianTupleTransposed_);
@@ -456,7 +456,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::constructQuadraticFormN(
     // evaluate the product, as it is used several times
     const auto AtO = (A.transpose() * omega).eval();
     {
-      internal::QuadraticFormLock lck(*from);
+      internal::VertexLock lck(*from);
       (void)lck;
       from->b().noalias() += A.transpose() * weightedError;
       from->A().noalias() += AtO * A;
@@ -471,7 +471,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplus(
     JacobianWorkspace& jacobianWorkspace) {
   linearizeOplus_allocate(jacobianWorkspace,
                           std::make_index_sequence<kNrOfVertices>());
-  if (!this->evaluate(true)) computeNumericJacobians();
+  if (!this->evaluateWithLock(true)) computeNumericJacobians();
 }
 
 template <int D, typename E, typename... VertexTypes>
@@ -481,7 +481,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::
       [this] { unmapJacobians(std::make_index_sequence<kNrOfVertices>()); });
   linearizeOplus_allocate(jacobianWorkspace,
                           std::make_index_sequence<kNrOfVertices>());
-  if (!this->evaluate(true)) computeNumericJacobians();
+  if (!this->evaluateWithLock(true)) computeNumericJacobians();
   BaseFixedSizedEdge::constructQuadraticForm();  // no virtual call
 }
 
@@ -547,9 +547,6 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusN() {
   constexpr double kDelta = cst(1e-9);
   constexpr double kScalar = 1 / (2 * kDelta);
 
-  internal::QuadraticFormLock lck(*vertex);
-  (void)lck;
-
   using VectorType = typename VertexXnType<N>::BVector;
   VectorType add_vertex_buffer(vertexDimension<N>());
   add_vertex_buffer.fill(0.);
@@ -592,6 +589,7 @@ void BaseFixedSizedEdge<D, E, VertexTypes...>::linearizeOplusNs(
 template <int D, typename E, typename... VertexTypes>
 void BaseFixedSizedEdge<D, E, VertexTypes...>::computeNumericJacobians() {
   if (!ensureJacobiansMapped() || allVerticesFixed()) return;
+  const internal::EdgeVerticesLock verticesLock(*this);
   const ErrorVector errorBeforeNumeric = error_;
   const internal::ScopeExit restore(
       [this, &errorBeforeNumeric] { error_ = errorBeforeNumeric; });

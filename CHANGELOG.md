@@ -110,6 +110,7 @@ See the [migration guide](doc/migration.md) when updating from a release of the 
 - `computeInitialGuess()` used priors which are not active, and `StructureOnlySolver` set as the algorithm of an optimizer used edges which are not active.
 - `g2o` command line: crashed for an unknown robust kernel, for `--stats` without optimizing, and if the directory of the types or solvers does not exist. A failure of the solver was not reported.
 - `EdgeSE3Line3D` ignored the offset of the sensor. This changes the result, if the offset is not the identity.
+- OpenMP: Computing numeric Jacobians shifted the estimates of vertices while other threads evaluated edges connected to them. The vertices have a shared and an exclusive lock, see `lockShared()` and `lock()`.
 - `SE3Quat::log()` returned NaN or a wrong result for rotations by pi or very close to it, which affected `EdgeSE3Expmap`.
 - `Sim3::log()` had the same problem, which affected `EdgeSim3`.
 - `VertexSCam` did not update its transformations after `pop()` and `setEstimate()`, g2opy: `set_estimate()`.

@@ -30,6 +30,8 @@
 #include "g2o/config.h"  // IWYU pragma: keep
 
 #ifdef G2O_OPENMP
+#include <shared_mutex>
+
 #include "omp.h"
 #else
 #include <cassert>
@@ -40,7 +42,7 @@ namespace g2o {
 #ifdef G2O_OPENMP
 
 /**
- * \brief Mutex realized via OpenMP
+ * \brief Mutex used by the OpenMP optimization paths
  */
 class OpenMPMutex {
  public:
@@ -53,6 +55,17 @@ class OpenMPMutex {
   omp_lock_t _lock;
 };
 
+class OpenMPReadWriteMutex {
+ public:
+  void lock() { mutex_.lock(); }
+  void unlock() { mutex_.unlock(); }
+  void lockShared() { mutex_.lock_shared(); }
+  void unlockShared() { mutex_.unlock_shared(); }
+
+ private:
+  std::shared_mutex mutex_;
+};
+
 #else
 
 /*
@@ -63,21 +76,35 @@ class OpenMPMutex {
 class OpenMPMutex {
  public:
   OpenMPMutex() = default;
-  ~OpenMPMutex() { assert(cnt_ == 0 && "Freeing locked mutex"); }
+  ~OpenMPMutex() {
+    assert(cnt_ == 0 && sharedCnt_ == 0 && "Freeing locked mutex");
+  }
   void lock() {  // NOLINT
     // NOLINTNEXTLINE(bugprone-assert-side-effect)
-    assert(++cnt_ == 1 && "Locking already locked mutex");
+    assert(sharedCnt_ == 0 && ++cnt_ == 1 && "Locking already locked mutex");
   }
   void unlock() {  // NOLINT
     // NOLINTNEXTLINE(bugprone-assert-side-effect)
     assert(--cnt_ == 0 && "Trying to unlock a mutex which is not locked");
   }
+  void lockShared() {  // NOLINT
+    assert(cnt_ == 0 && "Locking an exclusively locked mutex");
+    // NOLINTNEXTLINE(bugprone-assert-side-effect)
+    assert(++sharedCnt_ > 0 && "Locking an invalid shared mutex");
+  }
+  void unlockShared() {  // NOLINT
+    // NOLINTNEXTLINE(bugprone-assert-side-effect)
+    assert(--sharedCnt_ >= 0 && "Unlocking a mutex which is not locked");
+  }
 
  protected:
 #ifndef NDEBUG
   char cnt_ = 0;
+  char sharedCnt_ = 0;
 #endif
 };
+
+using OpenMPReadWriteMutex = OpenMPMutex;
 
 #endif
 

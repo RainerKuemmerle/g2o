@@ -131,7 +131,11 @@ void declareOptimizableGraph(py::module_& m) {
 
       .def("solve_direct", &CLS::Vertex::solveDirect)
       .def("clear_quadratic_form", &CLS::Vertex::clearQuadraticForm)
-      .def("lock_quadratic_form", &CLS::Vertex::lockQuadraticForm)
+      // release the GIL, the thread holding the lock may need it
+      .def("lock", &CLS::Vertex::lock, py::call_guard<py::gil_scoped_release>())
+      .def("unlock", &CLS::Vertex::unlock)
+      .def("lock_quadratic_form", &CLS::Vertex::lockQuadraticForm,
+           py::call_guard<py::gil_scoped_release>())
       .def("unlock_quadratic_form", &CLS::Vertex::unlockQuadraticForm);
 
   py::class_<CLS::Edge, HyperGraph::Edge>(cls, "OptimizableGraph_Edge")
@@ -152,8 +156,10 @@ void declareOptimizableGraph(py::module_& m) {
            &CLS::Edge::measurementDimensionAtCompileTime)
       .def("minimal_measurement_dimension",
            &CLS::Edge::minimalMeasurementDimension)
-      .def("construct_quadratic_form", &CLS::Edge::constructQuadraticForm)
-      .def("compute_error", &CLS::Edge::computeError)
+      .def("construct_quadratic_form", &CLS::Edge::constructQuadraticForm,
+           py::call_guard<py::gil_scoped_release>())
+      .def("compute_error", &CLS::Edge::computeError,
+           py::call_guard<py::gil_scoped_release>())
       .def(
           "evaluate",
           [](CLS::Edge& e, bool withJacobians) {
@@ -162,6 +168,7 @@ void declareOptimizableGraph(py::module_& m) {
               return true;
             }
             detail::checkComplete(e);
+            const py::gil_scoped_release release;
             e.computeError();
             return true;
           },

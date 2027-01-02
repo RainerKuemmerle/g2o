@@ -41,19 +41,39 @@ namespace g2o {
 namespace internal {
 
 #ifdef G2O_OPENMP
-struct QuadraticFormLock {
-  explicit QuadraticFormLock(OptimizableGraph::Vertex& vertex)
-      : _vertex(vertex) {
-    _vertex.lockQuadraticForm();
+struct VertexLock {
+  explicit VertexLock(OptimizableGraph::Vertex& vertex) : vertex_(vertex) {
+    vertex_.lock();
   }
-  ~QuadraticFormLock() { _vertex.unlockQuadraticForm(); }
+  ~VertexLock() { vertex_.unlock(); }
+  VertexLock(const VertexLock&) = delete;
+  VertexLock& operator=(const VertexLock&) = delete;
 
  private:
-  OptimizableGraph::Vertex& _vertex;
+  OptimizableGraph::Vertex& vertex_;
+};
+
+//! exclusive lock of the vertices while shifting their estimates
+class EdgeVerticesLock {
+ public:
+  explicit EdgeVerticesLock(OptimizableGraph::Edge& edge)
+      : edge_(edge),
+        previous_(edge.switchVertexLock(
+            OptimizableGraph::Edge::VertexLockMode::kExclusive)) {}
+  ~EdgeVerticesLock() { edge_.switchVertexLock(previous_); }
+  EdgeVerticesLock(const EdgeVerticesLock&) = delete;
+  EdgeVerticesLock& operator=(const EdgeVerticesLock&) = delete;
+
+ private:
+  OptimizableGraph::Edge& edge_;
+  const OptimizableGraph::Edge::VertexLockMode previous_;
 };
 #else
-struct QuadraticFormLock {
-  explicit QuadraticFormLock(OptimizableGraph::Vertex&) {}
+struct VertexLock {
+  explicit VertexLock(OptimizableGraph::Vertex&) {}
+};
+struct EdgeVerticesLock {
+  explicit EdgeVerticesLock(OptimizableGraph::Edge&) {}
 };
 #endif
 
