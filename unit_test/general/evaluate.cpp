@@ -1,14 +1,10 @@
 // g2o - General Graph Optimization
 // All rights reserved.
 
-#include <atomic>
-#include <chrono>
 #include <cmath>
-#include <future>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -18,6 +14,7 @@
 #include "g2o/core/base_binary_edge.h"
 #include "g2o/core/base_variable_sized_edge.h"
 #include "g2o/core/block_solver.h"
+#include "g2o/core/eigen_types.h"
 #include "g2o/core/hyper_graph_action.h"
 #include "g2o/core/optimization_algorithm_dogleg.h"
 #include "g2o/core/optimization_algorithm_gauss_newton.h"
@@ -27,6 +24,13 @@
 #include "g2o/solvers/eigen/linear_solver_eigen.h"
 #include "g2o/types/slam2d/edge_se2.h"
 #include "g2o/types/slam2d/vertex_se2.h"
+
+#ifdef G2O_OPENMP  // defined by the headers of g2o
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+#endif
 
 using g2o::internal::expectConsistentEvaluationForFixed;
 
@@ -366,6 +370,8 @@ TEST(Evaluate, LinearizeConnectedEdgesInParallel) {
   EXPECT_EQ(second.get(), 0);
 }
 
+namespace {
+
 //! two edges connecting the same vertices in opposite order share a block
 template <typename EdgeType>
 void expectSumInSharedHessianBlock() {
@@ -401,6 +407,8 @@ void expectSumInSharedHessianBlock() {
   EXPECT_EQ(h1, expected);
   EXPECT_EQ(h01, expected);
 }
+
+}  // namespace
 
 TEST(Evaluate, ConstructSharedHessianBlockInParallel) {
   expectSumInSharedHessianBlock<NumericEdge>();
